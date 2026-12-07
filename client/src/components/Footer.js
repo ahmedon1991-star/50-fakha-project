@@ -64,3 +64,37 @@ export default function Footer() {
     </footer>
   );
 }
+
+// Phones: the address and legal links sit at the end of the page, not inside
+// the fixed bottom bar, so the bar takes less of the screen. The bottom
+// padding keeps them clear of that bar.
+export function MobileFooter() {
+  return (
+    <footer
+      className="md:hidden"
+      style={{
+        borderTop: '1px solid #F0E1CC',
+        padding: '14px 16px calc(84px + env(safe-area-inset-bottom))',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '6px',
+        fontFamily: "'Tajawal', sans-serif",
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#9C7A5A', fontWeight: 600 }}>
+        <span>📍</span>
+        <span>السودان — الولاية الشمالية — دنقلا</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '12px' }}>
+        <Link to="/privacy" style={{ color: '#C95A06', fontWeight: 700, textDecoration: 'none', padding: '6px 0' }}>
+          سياسة الخصوصية
+        </Link>
+        <span style={{ color: '#F0E1CC' }}>•</span>
+        <Link to="/terms" style={{ color: '#C95A06', fontWeight: 700, textDecoration: 'none', padding: '6px 0' }}>
+          الشروط والأحكام
+        </Link>
+      </div>
+    </footer>
+  );
+}

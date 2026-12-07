@@ -185,9 +185,10 @@ export default function ProductsPage() {
           {/* Favorite Button */}
           <button
             onClick={(e) => toggleFavorite(p.id || p._id, e)}
+            aria-label={favorites.includes(p.id || p._id) ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}
             style={{
               position: 'absolute', top: '8px', left: '8px',
-              width: '28px', height: '28px', borderRadius: '50%',
+              width: '36px', height: '36px', borderRadius: '50%',
               background: 'rgba(255, 255, 255, 0.85)',
               backdropFilter: 'blur(2px)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -197,7 +198,7 @@ export default function ProductsPage() {
             }}
             className="fav-btn"
           >
-            <span style={{ fontSize: '14px', lineHeight: 1 }}>
+            <span style={{ fontSize: '17px', lineHeight: 1 }}>
               {favorites.includes(p.id || p._id) ? '❤️' : '🤍'}
             </span>
           </button>
@@ -297,7 +298,7 @@ export default function ProductsPage() {
       background: '#EFE3CF',
       fontFamily: "'Tajawal', sans-serif",
       minHeight: '100%',
-      paddingBottom: '130px',
+      paddingBottom: '32px',
     }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&family=Tajawal:wght@400;500;700&display=swap');

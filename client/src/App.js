@@ -5,7 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import Navbar from './components/Navbar';
-import Footer from './components/Footer';
+import Footer, { MobileFooter } from './components/Footer';
 import BottomNav from './components/BottomNav';
 import HomePage from './pages/HomePage';
 import ProductsPage from './pages/ProductsPage';
@@ -258,6 +258,8 @@ function AppContent() {
       <div className="hidden md:block">
         <Footer />
       </div>
+      {/* Address and legal links — mobile only, above the bottom nav's space */}
+      <MobileFooter />
       {/* Bottom Nav — mobile only */}
       <BottomNav />
     </div>
