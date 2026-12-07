@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { Link, useNavigate } from 'react-router-dom';
+import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 
 export default function MemberDashboard() {
   const { user, logout, verifyOtp } = useAuth();
@@ -105,9 +106,9 @@ export default function MemberDashboard() {
     setLoading(true);
 
     try {
-      const cleanPhone = phone.trim();
-      if (!cleanPhone.startsWith('+')) {
-        throw new Error('يجب كتابة رقم الهاتف بصيغة دولية تبدأ بعلامة + (مثال: +966558735605)');
+      const cleanPhone = normalizePhone(phone);
+      if (!cleanPhone) {
+        throw new Error(`يرجى كتابة رقم هاتف صحيح (مثال: ${PHONE_EXAMPLE})`);
       }
 
       const { error: authErr } = await supabase.auth.updateUser({
@@ -457,7 +458,7 @@ export default function MemberDashboard() {
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+966 558735605"
+                    placeholder="0912345678"
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#b8295b] focus:outline-none transition text-left font-medium"
                     dir="ltr"
                   />
