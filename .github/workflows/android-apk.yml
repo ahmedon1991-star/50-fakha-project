@@ -1,0 +1,134 @@
+# Builds the Android app (APK).
+# - Pull requests: a build check only, no secrets and no release.
+# - Push to main (client changes) or "Run workflow": signed APK published as a GitHub Release.
+#   Fixed download link: https://github.com/<owner>/<repo>/releases/latest/download/50-fakha.apk
+#
+# Repository secrets used for the release build:
+#   GOOGLE_SERVICES_JSON      the full text of google-services.json from Firebase (push notifications)
+#   ANDROID_KEYSTORE_BASE64   the signing keystore, base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD its password
+#   ANDROID_KEY_ALIAS         optional, default "fakha50"
+#   ANDROID_KEY_PASSWORD      optional, default: the keystore password
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    paths:
+      - 'client/**'
+      - '.github/workflows/android-apk.yml'
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE: ${{ github.event_name != 'pull_request' }}
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app
+        run: npm run build
+        env:
+          CI: false
+
+      - name: Copy the web app into the Android project
+        run: npx cap sync android
+
+      - name: Firebase config (google-services.json)
+        if: env.RELEASE == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing secret GOOGLE_SERVICES_JSON (google-services.json from Firebase). Without it, notifications do not work and the app can crash."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync("android/app/google-services.json", "utf8"));
+            const ok = (j.client || []).some(c => c.client_info?.android_client_info?.package_name === "com.fakha50.app");
+            if (!ok) { console.log("::error::google-services.json has no Android app with package com.fakha50.app"); process.exit(1); }
+            console.log("Firebase project:", j.project_info?.project_id);
+          '
+
+      - name: Signing key
+        if: env.RELEASE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD. Every update must be signed with the same key."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.keystore"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=${KEY_ALIAS:-fakha50}"
+            echo "ANDROID_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        working-directory: client/android
+        run: |
+          export VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
+          export VERSION_NAME="1.1.$GITHUB_RUN_NUMBER"
+          if [ "$RELEASE" = "true" ]; then
+            ./gradlew --no-daemon assembleRelease
+          else
+            ./gradlew --no-daemon assembleDebug
+          fi
+
+      - name: Publish the release
+        if: env.RELEASE == 'true'
+        working-directory: client/android/app/build/outputs/apk/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$APKSIGNER" verify --print-certs app-release.apk | grep -i 'SHA-256' | tee cert.txt
+          cp app-release.apk 50-fakha.apk
+          VERSION="1.1.$GITHUB_RUN_NUMBER"
+          gh release create "apk-v$VERSION" 50-fakha.apk \
+            --target "$GITHUB_SHA" \
+            --title "تطبيق 50 فاكهة $VERSION" \
+            --notes "نسخة أندرويد $VERSION من آخر تعديلات الموقع. التحميل: 50-fakha.apk" \
+            --latest
