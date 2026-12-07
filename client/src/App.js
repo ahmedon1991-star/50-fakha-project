@@ -143,6 +143,7 @@ function AppContent() {
         }
 
         // ── إنشاء قناة إشعارات Android بأعلى أولوية وصوت ──────────────
+        // MainActivity ينشئ نفس القناة عند فتح التطبيق؛ هذا احتياط بنفس الإعدادات.
         if (Capacitor.getPlatform() === 'android') {
           await PushNotifications.createChannel({
             id: 'new_orders',
@@ -150,7 +151,7 @@ function AppContent() {
             description: 'تنبيهات الطلبات الجديدة للمسؤول',
             importance: 5,        // IMPORTANCE_HIGH
             visibility: 1,        // PUBLIC
-            sound: 'default',
+            sound: 'app_alarm.wav',
             vibration: true,
             lights: true,
             lightColor: '#FF4500',

@@ -29,6 +29,5 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 
-# Mobile platforms
-**/android/
+# Mobile platforms (client/android is tracked; its own .gitignore skips generated files)
 **/ios/
