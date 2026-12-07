@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import ReceiptPreview from '../components/ReceiptPreview';
 import { normalizePhone } from '../utils/phone';
+import { toEnglishDigits } from '../utils/digits';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -1444,7 +1445,7 @@ export default function AdminDashboard() {
     if (newPassword.length < 6) { setSettingsError('كلمة المرور يجب أن تكون 6 أحرف على الأقل'); return; }
     setSettingsLoading(true); setSettingsError(''); setSettingsSuccess('');
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const { error } = await supabase.auth.updateUser({ password: toEnglishDigits(newPassword) });
       if (error) throw error;
       setSettingsSuccess('تم تحديث كلمة المرور بنجاح ✅');
       setNewPassword(''); setConfirmPassword('');

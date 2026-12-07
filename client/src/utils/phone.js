@@ -1,9 +1,11 @@
+import { toEnglishDigits } from './digits';
+
 // Phone numbers are saved in international form, for example +249912345678.
 // Customers may also type the local Sudanese form (0912345678) or start with
 // 00; every form is turned into the international one. Returns null when the
 // number is not valid.
 export function normalizePhone(input) {
-  const raw = String(input || '').replace(/[\s\-().]/g, '');
+  const raw = toEnglishDigits(input).replace(/[\s\-().]/g, '');
   if (!raw) return null;
 
   let digits;

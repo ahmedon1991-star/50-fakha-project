@@ -1,5 +1,6 @@
 import { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
+import { toEnglishDigits, toArabicDigits } from '../utils/digits';
 
 const AuthContext = createContext();
 
@@ -136,15 +137,28 @@ export const AuthProvider = ({ children }) => {
   }, []); // eslint-disable-line
 
   const login = async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    return data;
+    // Passwords are saved with English digits. Accounts made before that may
+    // hold Arabic digits, so on a wrong-password answer the other spellings
+    // of the same password are tried too.
+    const english = toEnglishDigits(password);
+    const candidates = [...new Set([english, String(password ?? ''), toArabicDigits(english)])];
+    let lastError = null;
+    for (const candidate of candidates) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: String(email ?? '').trim(),
+        password: candidate,
+      });
+      if (!error) return data;
+      lastError = error;
+      if (error.code !== 'invalid_credentials' && error.message !== 'Invalid login credentials') break;
+    }
+    throw lastError;
   };
 
   const register = async (name, email, phone, password) => {
     const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
       email,
-      password,
+      password: toEnglishDigits(password),
       options: {
         data: { name, phone }
       }
