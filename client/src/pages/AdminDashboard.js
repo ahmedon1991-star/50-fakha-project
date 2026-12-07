@@ -211,7 +211,6 @@ export default function AdminDashboard() {
   const wakeLockRef = useRef(null);
   const wakeLockRenewRef = useRef(null);  // interval for periodic wake lock renewal
   const swRegistrationRef = useRef(null); // service worker registration for OS notifications
-  const statusBroadcastChannelRef = useRef(null);
   const alarmAutoStopRef = useRef(null);  // auto-stop timeout for alarm after 60s
   const alarmCoolingRef = useRef(0);      // timestamp of last manual stop (30s cooling-off)
   const [sliderImages, setSliderImages] = useState([]);
@@ -284,15 +283,7 @@ export default function AdminDashboard() {
       
       if (error) throw error;
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'تم التأكيد' } : o));
-
-      // Broadcast status update instantly
-      if (statusBroadcastChannelRef.current) {
-        statusBroadcastChannelRef.current.send({
-          type: 'broadcast',
-          event: 'status-update',
-          payload: { orderId, status: 'تم التأكيد' }
-        }).catch(err => console.warn('Broadcast send error:', err));
-      }
+      // The customer's page hears this update through Realtime (postgres_changes)
     } catch (err) {
       console.error('Error accepting order:', err);
       alert('⚠️ عذراً، فشل قبول الطلب في قاعدة البيانات. يرجى التحقق من اتصالك بالإنترنت وإعادة المحاولة.');
@@ -315,15 +306,6 @@ export default function AdminDashboard() {
       
       if (error) throw error;
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'ملغي' } : o));
-
-      // Broadcast status update instantly
-      if (statusBroadcastChannelRef.current) {
-        statusBroadcastChannelRef.current.send({
-          type: 'broadcast',
-          event: 'status-update',
-          payload: { orderId, status: 'ملغي' }
-        }).catch(err => console.warn('Broadcast send error:', err));
-      }
     } catch (err) {
       console.error('Error rejecting order:', err);
       alert('⚠️ عذراً، فشل رفض وإلغاء الطلب في قاعدة البيانات. يرجى التحقق من اتصالك بالإنترنت وإعادة المحاولة.');
@@ -618,6 +600,12 @@ export default function AdminDashboard() {
     }
   };
 
+  // The realtime listeners below are created once, so they call fetchData
+  // through this ref; otherwise they keep the first render's copy, which
+  // always reloads the stats tab and never the orders list.
+  const fetchDataRef = useRef(fetchData);
+  fetchDataRef.current = fetchData;
+
   const fetchCategories = async () => {
     try {
       const { data, error } = await supabase
@@ -724,8 +712,6 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     let pgChannel = null;
-    let broadcastChannel = null;
-    let orderBroadcastChannel = null;
 
     // ── A. Register Service Worker + Request Notification Permission ──────────
     const setupServiceWorker = async () => {
@@ -755,43 +741,14 @@ export default function AdminDashboard() {
     const setupSubscriptions = () => {
       try {
         if (pgChannel) supabase.removeChannel(pgChannel);
-        if (broadcastChannel) supabase.removeChannel(broadcastChannel);
-        if (orderBroadcastChannel) supabase.removeChannel(orderBroadcastChannel);
       } catch (e) {
         console.warn('Error clearing existing channels:', e);
       }
 
-      // 0. Initialize shared status broadcast channel
-      broadcastChannel = supabase.channel('order-status-broadcast');
-      broadcastChannel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('Admin subscribed to order-status-broadcast channel successfully! 📡');
-        }
-      });
-      statusBroadcastChannelRef.current = broadcastChannel;
-
-      // 0b. Subscribe to admin-broadcast-orders
-      orderBroadcastChannel = supabase.channel('admin-broadcast-orders');
-      orderBroadcastChannel
-        .on('broadcast', { event: 'new-order' }, (payload) => {
-          console.log('Received peer-to-peer new-order broadcast:', payload.payload);
-          const newOrder = payload.payload;
-          if (newOrder && !newOrder.admin_cleared) {
-            if (!alertedOrderIds.current.has(newOrder.id)) {
-              alertedOrderIds.current.add(newOrder.id);
-              setLatestNewOrder(newOrder);
-              startAlarm(newOrder.order_number);
-              setTimeout(() => fetchData(), 1500);
-            }
-          }
-        })
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            console.log('Admin subscribed to admin-broadcast-orders channel successfully! 📡');
-          }
-        });
-
-      // 3. Realtime INSERT listener
+      // New orders arrive through postgres_changes, which only delivers rows
+      // this admin may read (RLS). The old public broadcast channels let anyone
+      // read customers' phones and addresses, and send fake orders.
+      // Realtime INSERT listener
       pgChannel = supabase
         .channel('admin-realtime-orders-v5')
         .on(
@@ -804,7 +761,7 @@ export default function AdminDashboard() {
                 alertedOrderIds.current.add(newOrder.id);
                 setLatestNewOrder(newOrder);
                 startAlarm(newOrder.order_number);
-                setTimeout(() => fetchData(), 1500);
+                setTimeout(() => fetchDataRef.current(), 1500);
               }
             }
           }
@@ -820,7 +777,7 @@ export default function AdminDashboard() {
               // أوقف التنبيه فوراً
               stopAlarm();
               setLatestNewOrder(null);
-              fetchData();
+              fetchDataRef.current();
             }
           }
         )
@@ -918,7 +875,7 @@ export default function AdminDashboard() {
         console.log('Admin Dashboard became visible — reconnecting & scanning for new orders 🔄');
         requestWakeLock();
         setupSubscriptions();
-        fetchData();
+        fetchDataRef.current();
         // Small delay before checking to let subscriptions re-establish
         setTimeout(() => checkForNewOrdersRef.current(), 500);
       }
@@ -938,8 +895,6 @@ export default function AdminDashboard() {
 
       try {
         if (pgChannel) supabase.removeChannel(pgChannel);
-        if (broadcastChannel) supabase.removeChannel(broadcastChannel);
-        if (orderBroadcastChannel) supabase.removeChannel(orderBroadcastChannel);
       } catch (e) {}
 
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -1210,15 +1165,6 @@ export default function AdminDashboard() {
       // Keep the detail modal in sync if open
       if (selectedOrderDetail?.id === orderId) {
         setSelectedOrderDetail(updatedOrder);
-      }
-
-      // Broadcast status update to client dashboards instantly
-      if (statusBroadcastChannelRef.current) {
-        statusBroadcastChannelRef.current.send({
-          type: 'broadcast',
-          event: 'status-update',
-          payload: { orderId, status: newStatus }
-        }).catch(err => console.warn('Broadcast send error:', err));
       }
     } catch (err) {
       alert('خطأ أثناء تعديل حالة الطلب: ' + err.message);
