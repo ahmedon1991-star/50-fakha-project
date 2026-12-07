@@ -188,7 +188,9 @@ export default function CartPage() {
         const { count, error } = await supabase
           .from('orders')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id);
+          .eq('user_id', user.id)
+          // Cancelled orders do not use up the first-order / second-order delivery offer
+          .or('status.is.null,status.neq.ملغي');
 
         if (!error) {
           setUserOrderCount(count || 0);
