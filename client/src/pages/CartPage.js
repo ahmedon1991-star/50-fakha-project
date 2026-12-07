@@ -45,7 +45,7 @@ export default function CartPage() {
   const [orderStatus, setOrderStatus] = useState('قيد الانتظار');
   const [whatsappSent, setWhatsappSent] = useState(false);
 
-  // Real-time subscription to track order approval status (Postgres changes + Instant WebSocket Broadcast + Polling Fallback)
+  // Real-time subscription to track order approval status (Postgres changes + Polling Fallback)
   useEffect(() => {
     if (!insertedOrderId) return;
 
@@ -70,25 +70,9 @@ export default function CartPage() {
     };
     fetchCurrentStatus();
 
-    // 1. Subscribe to Broadcast channel (Super fast instant WebSocket)
-    const broadcastChannel = supabase
-      .channel('order-status-broadcast')
-      .on(
-        'broadcast',
-        { event: 'status-update' },
-        (payload) => {
-          const { orderId, status } = payload.payload || {};
-          // Compare as strings to handle type differences
-          if (String(orderId) === String(insertedOrderId)) {
-            console.log('Received broadcast status update:', status);
-            currentStatus = status;
-            setOrderStatus(status);
-          }
-        }
-      )
-      .subscribe();
-
-    // 2. Subscribe to Postgres Changes (Database replication fallback)
+    // 1. Subscribe to Postgres Changes. Only this customer's own order reaches
+    // them (RLS). The old public "order-status-broadcast" channel let anyone
+    // send fake status updates, so it is no longer used.
     const postgresChannel = supabase
       .channel(`order-status-${insertedOrderId}`)
       .on(
@@ -110,7 +94,7 @@ export default function CartPage() {
       )
       .subscribe();
 
-    // 3. Robust Polling Fallback - polls every 2 seconds, never stops until final status
+    // 2. Robust Polling Fallback - polls every 2 seconds, never stops until final status
     const pollInterval = setInterval(async () => {
       if (stopped) return;
       try {
@@ -139,7 +123,6 @@ export default function CartPage() {
 
     return () => {
       stopped = true;
-      supabase.removeChannel(broadcastChannel);
       supabase.removeChannel(postgresChannel);
       clearInterval(pollInterval);
     };
@@ -386,29 +369,10 @@ export default function CartPage() {
       setOrderStatus('قيد الانتظار');
       setWhatsappSent(false);
 
-      // Notify admin dashboard via broadcast (works even without RLS full-access for INSERT events)
-      try {
-        await supabase.channel('admin-broadcast-orders').send({
-          type: 'broadcast',
-          event: 'new-order',
-          payload: {
-            id: insertedId,
-            order_number: orderNumber,
-            phone: cleanPhone,
-            shipping_address: address,
-            total_amount: savedTotal,
-            payment_method: paymentMethod,
-            items: savedItems,
-            notes: '',
-            user_id: user?.id,
-            admin_cleared: false,
-            // The admin's auto-accept only acts on recent orders, so it needs the time
-            created_at: insertedData?.created_at || new Date().toISOString()
-          }
-        });
-      } catch (broadcastErr) {
-        console.warn('Broadcast notify failed (non-critical):', broadcastErr);
-      }
+      // The admin learns about the new order from the database itself
+      // (Realtime postgres_changes, polling and the notify-admin push).
+      // It used to be broadcast on a public channel with the customer's phone
+      // and address, readable by anyone who knew the channel name.
 
       // Save details for success screen invoice preview & WhatsApp link
       const savedDetails = {
