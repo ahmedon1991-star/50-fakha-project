@@ -65,18 +65,17 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      // 1. Check if the phone number is already registered in profiles
-      const { data: existingPhone, error: phoneCheckErr } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('phone', phone.trim())
-        .maybeSingle();
+      // 1. Check if the phone number is already registered.
+      // profiles is no longer readable by visitors, so ask the database
+      // function phone_exists, which only answers true or false.
+      const { data: phoneTaken, error: phoneCheckErr } = await supabase
+        .rpc('phone_exists', { p_phone: phone.trim() });
 
       if (phoneCheckErr) {
         console.warn('Phone validation check error:', phoneCheckErr);
       }
 
-      if (existingPhone) {
+      if (phoneTaken === true) {
         setError('عذراً، رقم الهاتف هذا مسجل بالفعل لحساب آخر. يرجى استخدام رقم هاتف مختلف أو تسجيل الدخول 🚫');
         setLoading(false);
         return;
