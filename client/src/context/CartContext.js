@@ -2,6 +2,28 @@ import { createContext, useState, useContext, useEffect } from 'react';
 
 const CartContext = createContext();
 
+// Find a product by its id, falling back to its name (older orders and carts
+// may not carry an id). The database trigger price_new_order uses the same rule.
+export const findProduct = (products, productId, name) => {
+  const byId = productId != null && productId !== ''
+    ? products.find(p => String(p.id ?? p._id) === String(productId))
+    : null;
+  return byId || products.find(p => p.name === name) || null;
+};
+
+// Unit price of a product: the chosen size's price, else the discount price
+// when there is one, else the base price. Mirrors the database calculation.
+export const unitPriceFor = (product, sizeName) => {
+  if (sizeName) {
+    const size = (product.sizes || []).find(s => s.name === sizeName);
+    return size ? Number(size.price) : null;
+  }
+  if (product.discount_price != null && Number(product.discount_price) > 0) {
+    return Number(product.discount_price);
+  }
+  return Number(product.price) || 0;
+};
+
 export const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState(() => {
     try {
@@ -58,11 +80,23 @@ export const CartProvider = ({ children }) => {
 
   const clearCart = () => setCartItems([]);
 
+  // Replace saved prices with the current ones, so the cart shows what the
+  // order will really cost (the database recalculates every order anyway).
+  const refreshPrices = (products) => {
+    setCartItems(prev => prev.map(item => {
+      const product = findProduct(products, item.productId, item.name);
+      if (!product) return item;
+      const price = unitPriceFor(product, item.selectedSize);
+      if (price === null || price === item.price) return item;
+      return { ...item, price };
+    }));
+  };
+
   const totalAmount = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ cartItems, addToCart, removeFromCart, updateQuantity, totalAmount, totalItems, clearCart }}>
+    <CartContext.Provider value={{ cartItems, addToCart, removeFromCart, updateQuantity, totalAmount, totalItems, clearCart, refreshPrices }}>
       {children}
     </CartContext.Provider>
   );

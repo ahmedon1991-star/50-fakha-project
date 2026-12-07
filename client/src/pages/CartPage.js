@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 
 export default function CartPage() {
-  const { cartItems, removeFromCart, updateQuantity, totalAmount, clearCart } = useCart();
+  const { cartItems, removeFromCart, updateQuantity, totalAmount, clearCart, refreshPrices } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -175,6 +175,21 @@ export default function CartPage() {
     fetchSettings();
   }, []);
 
+  // Prices saved in the cart can be old: load today's prices when the cart opens
+  useEffect(() => {
+    const fetchCurrentPrices = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('products')
+          .select('id, name, price, discount_price, sizes');
+        if (!error && data) refreshPrices(data);
+      } catch (err) {
+        console.error('Could not refresh cart prices:', err);
+      }
+    };
+    fetchCurrentPrices();
+  }, []); // eslint-disable-line
+
   // Fetch the logged-in user's previous orders count to determine delivery tier
   useEffect(() => {
     const fetchUserOrderCount = async () => {
@@ -339,6 +354,7 @@ export default function CartPage() {
         payment_method: paymentMethod,
         transfer_receipt: receiptUrl,
         items: cartItems.map(item => ({
+          product_id: item.productId || null,
           name: item.name,
           price: item.price,
           quantity: item.quantity,
@@ -350,15 +366,22 @@ export default function CartPage() {
         status: 'قيد الانتظار'
       };
 
+      // The database recalculates prices and totals (trigger price_new_order),
+      // so read the saved order back and show those numbers, not ours.
       const { data: insertedData, error: insertError } = await supabase
         .from('orders')
         .insert(orderPayload)
-        .select('id')
+        .select('*')
         .single();
 
       if (insertError) throw insertError;
 
       const insertedId = insertedData?.id;
+      const savedItems = Array.isArray(insertedData?.items) ? insertedData.items : orderPayload.items;
+      const savedTotal = insertedData?.total_amount ?? grandTotal;
+      const savedSubtotal = insertedData?.subtotal ?? totalAmount;
+      const savedDiscount = insertedData?.discount_amount ?? campaignDiscount;
+      const savedDeliveryFee = insertedData?.delivery_fee ?? actualDeliveryFee;
       setInsertedOrderId(insertedId);
       setOrderStatus('قيد الانتظار');
       setWhatsappSent(false);
@@ -373,12 +396,14 @@ export default function CartPage() {
             order_number: orderNumber,
             phone: cleanPhone,
             shipping_address: address,
-            total_amount: grandTotal,
+            total_amount: savedTotal,
             payment_method: paymentMethod,
-            items: orderPayload.items,
+            items: savedItems,
             notes: '',
             user_id: user?.id,
-            admin_cleared: false
+            admin_cleared: false,
+            // The admin's auto-accept only acts on recent orders, so it needs the time
+            created_at: insertedData?.created_at || new Date().toISOString()
           }
         });
       } catch (broadcastErr) {
@@ -388,11 +413,11 @@ export default function CartPage() {
       // Save details for success screen invoice preview & WhatsApp link
       const savedDetails = {
         orderNumber,
-        items: cartItems,
-        totalAmount,
-        discount: campaignDiscount,
-        deliveryFee: actualDeliveryFee,
-        grandTotal,
+        items: savedItems,
+        totalAmount: savedSubtotal,
+        discount: savedDiscount,
+        deliveryFee: savedDeliveryFee,
+        grandTotal: savedTotal,
         address,
         phone: cleanPhone,
         paymentMethod,
@@ -868,13 +893,19 @@ export default function CartPage() {
                 <span>المجموع الفرعي:</span>
                 <span>{lastOrderDetails.totalAmount} ج.س</span>
               </div>
+              {Number(lastOrderDetails.discount) > 0 && (
+                <div className="flex justify-between text-rose-600">
+                  <span>خصم العرض:</span>
+                  <span>-{lastOrderDetails.discount} ج.س</span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-500">
                 <span>تكلفة التوصيل:</span>
                 <span>{lastOrderDetails.deliveryFee} ج.س</span>
               </div>
               <div className="flex justify-between text-slate-900 font-black text-xs sm:text-sm border-t pt-2.5 mt-1.5">
                 <span>الإجمالي الكلي:</span>
-                <span className="text-emerald-700 text-sm sm:text-base">{lastOrderDetails.grandTotal} ج.s</span>
+                <span className="text-emerald-700 text-sm sm:text-base">{lastOrderDetails.grandTotal} ج.س</span>
               </div>
             </div>
           </div>
