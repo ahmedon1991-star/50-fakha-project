@@ -2,8 +2,8 @@
 
 project_id = "50-fakha-project"
 
-[functions.example-function]
-verify_jwt = false
-
+# notify-admin is called by the orders database webhook, which sends no user
+# token. It reads the order from the database itself and notifies once per
+# order, so it trusts nothing the caller sends.
 [functions.notify-admin]
 verify_jwt = false

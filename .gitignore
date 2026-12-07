@@ -14,8 +14,11 @@ dist/
 .env.development.local
 .env.test.local
 .env.production.local
-**/ .env
+**/.env
 **/.env.local
+# client/.env only holds the public Supabase URL and publishable key, which
+# every visitor's browser receives anyway; the site and app builds read it.
+!client/.env
 
 # Debug logs
 npm-debug.log*
