@@ -1532,7 +1532,6 @@ export default function AdminDashboard() {
         accepting_orders: drawActive,
         campaign_title: drawTitle,
         campaign_marquee_text: drawSubtitle,
-        whatsapp_phone: drawApkUrl,
         bank_account: JSON.stringify(drawWinners.filter(w => w.name.trim() !== '')),
         updated_at: new Date().toISOString()
       });
