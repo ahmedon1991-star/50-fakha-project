@@ -19,6 +19,8 @@ export default function MemberOrdersPage() {
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [productsList, setProductsList] = useState([]);
   const [receiptLinks, setReceiptLinks] = useState({}); // order id -> signed receipt link
+  const knownStatusesRef = useRef({}); // order id -> last status seen, to alert only on real changes
+  const userId = user?.id;
 
   // ─── Order Status Notification Toast State ───────────────────────────────
   const [statusToast, setStatusToast] = useState(null); // { title, body, emoji, color, orderNumber, newStatus }
@@ -390,40 +392,43 @@ export default function MemberOrdersPage() {
   };
 
   useEffect(() => {
-    if (user) {
+    if (userId) {
       fetchOrders();
     }
-  }, [user]);
+  }, [userId]); // eslint-disable-line
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
     const NOTIFIABLE_STATUSES = ['تم التأكيد', 'قيد التجهيز', 'قيد التوصيل', 'تم التوصيل'];
 
     const channel = supabase
-      .channel(`member-orders-realtime-${user.id}`)
+      .channel(`member-orders-realtime-${userId}`)
       .on(
         'postgres_changes',
         {
           event: 'UPDATE',
           schema: 'public',
           table: 'orders',
-          filter: `user_id=eq.${user.id}`
+          filter: `user_id=eq.${userId}`
         },
         (payload) => {
           const updatedOrder = payload.new;
-          const previousOrder = payload.old;
           if (updatedOrder) {
             // Update the orders list
             setOrders(prevOrders =>
               prevOrders.map(o => o.id === updatedOrder.id ? updatedOrder : o)
             );
 
-            // Fire notification if status changed to a notifiable status
-            const statusChanged = previousOrder?.status !== updatedOrder.status;
+            // Supabase doesn't send the old status (payload.old only has the
+            // id), so compare with the status this page already knows. Any
+            // other change, such as archiving, used to repeat the alert.
+            const previousStatus = knownStatusesRef.current[updatedOrder.id];
+            knownStatusesRef.current[updatedOrder.id] = updatedOrder.status;
+            const statusChanged = previousStatus !== undefined && previousStatus !== updatedOrder.status;
             if (statusChanged && NOTIFIABLE_STATUSES.includes(updatedOrder.status)) {
               triggerNotification(
-                updatedOrder.order_number || updatedOrder.id?.slice(0, 8),
+                updatedOrder.order_number || String(updatedOrder.id).slice(0, 8),
                 updatedOrder.status
               );
             }
@@ -435,7 +440,7 @@ export default function MemberOrdersPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user, triggerNotification]);
+  }, [userId, triggerNotification]);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -449,6 +454,11 @@ export default function MemberOrdersPage() {
 
       if (ordersErr) throw ordersErr;
       setOrders(data || []);
+      (data || []).forEach(o => {
+        if (knownStatusesRef.current[o.id] === undefined) {
+          knownStatusesRef.current[o.id] = o.status;
+        }
+      });
 
       // Private receipts need a signed link before they can go in a WhatsApp message
       const bankOrders = (data || []).filter(o => o.payment_method === 'bank' && isPrivateReceipt(o.transfer_receipt));

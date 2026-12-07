@@ -141,6 +141,8 @@ export default function AdminDashboard() {
   // New Order Alarm State & Refs
   const [alarmActive, setAlarmActive] = useState(false);
   const [latestNewOrder, setLatestNewOrder] = useState(null);
+  const latestNewOrderRef = useRef(null); // read by the Realtime listener
+  latestNewOrderRef.current = latestNewOrder;
   const [latestNewOrderCustomerName, setLatestNewOrderCustomerName] = useState('عميل المتجر');
   const audioIntervalRef = useRef(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -775,9 +777,12 @@ export default function AdminDashboard() {
             console.log('Realtime order update received:', updatedOrder);
             // إذا تغيرت حالة الطلب الحالى ولم يعد "قيد الانتظار" (تم قبوله أو إلغاؤه)
             if (updatedOrder && (updatedOrder.status !== 'قيد الانتظار' || updatedOrder.admin_cleared)) {
-              // أوقف التنبيه فوراً
-              stopAlarm();
-              setLatestNewOrder(null);
+              // أوقف التنبيه فوراً، لكن فقط إذا كان هذا هو الطلب الجديد المعروض.
+              // تحديث أي طلب آخر كان يوقف الإنذار ويخفي الطلب الجديد قبل قبوله.
+              if (latestNewOrderRef.current?.id === updatedOrder.id) {
+                stopAlarm();
+                setLatestNewOrder(null);
+              }
               fetchDataRef.current();
             }
           }
@@ -909,11 +914,14 @@ export default function AdminDashboard() {
   // Countdown effect for auto-accepting orders
   useEffect(() => {
     if (latestNewOrder && autoAcceptEnabled) {
-      const orderTime = new Date(latestNewOrder.created_at);
-      const ageMs = new Date() - orderTime;
-      const isRecent = ageMs < 60000; // 60 seconds
+      // Same 5-minute window the alarm uses (checkForNewOrders). It was 60
+      // seconds, so an order found by the 10-second polling a bit late, or a
+      // phone clock a minute off, rang the alarm but was never auto-accepted.
+      const isTestOrder = String(latestNewOrder.id).startsWith('test-');
+      const orderTime = Date.parse(latestNewOrder.created_at);
+      const isRecent = Number.isFinite(orderTime) && Date.now() - orderTime < 5 * 60 * 1000;
 
-      if (!isRecent) {
+      if (isTestOrder || !isRecent) {
         if (countdownIntervalRef.current) {
           clearInterval(countdownIntervalRef.current);
           countdownIntervalRef.current = null;

@@ -114,13 +114,25 @@ function ProtectedRoute({ children }) {
 function AppContent() {
   const { user, loading } = useAuth();
 
+  const userId = user?.id;
+
+  // Push notifications: set up once per signed-in user. The listeners are
+  // removed when the user changes or signs out; they used to pile up on every
+  // update of the user, so each notification was handled several times.
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
+    if (!Capacitor.isNativePlatform()) return;
+
+    let cancelled = false;
+    const listenerHandles = [];
+    const addListener = async (eventName, handler) => {
+      const handle = await PushNotifications.addListener(eventName, handler);
+      if (cancelled) handle.remove();
+      else listenerHandles.push(handle);
+    };
 
     const setupPushNotifications = async () => {
       try {
-        if (!Capacitor.isNativePlatform()) return;
-
         let permStatus = await PushNotifications.checkPermissions();
         if (permStatus.receive === 'prompt') {
           permStatus = await PushNotifications.requestPermissions();
@@ -146,25 +158,26 @@ function AppContent() {
           console.log('Android notification channel "new_orders" created ✅');
         }
 
-        await PushNotifications.register();
+        if (cancelled) return;
 
-        PushNotifications.addListener('registration', async (token) => {
-          console.log('FCM registration success, token:', token.value);
+        // Listeners first, then register(), so the token event can't be missed
+        await addListener('registration', async (token) => {
+          console.log('FCM registration success');
           const { error } = await supabase
             .from('profiles')
             .update({ fcm_token: token.value })
-            .eq('id', user.id);
+            .eq('id', userId);
           if (error) {
             console.error('Error updating fcm_token in Supabase:', error);
           }
         });
 
-        PushNotifications.addListener('registrationError', (error) => {
+        await addListener('registrationError', (error) => {
           console.error('FCM registration error:', error);
         });
 
         // عند وصول إشعار FCM والتطبيق مفتوح — أرسل حدثاً لـ AdminDashboard
-        PushNotifications.addListener('pushNotificationReceived', (notification) => {
+        await addListener('pushNotificationReceived', (notification) => {
           console.log('FCM Notification received in foreground:', notification);
           // أرسل حدثاً عاماً يُمكن AdminDashboard من الاستجابة له
           window.dispatchEvent(new CustomEvent('fcm-new-order', {
@@ -173,7 +186,7 @@ function AppContent() {
         });
 
         // عند نقر الأدمن على الإشعار الأصيل — أوقف الإنذار فوراً
-        PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        await addListener('pushNotificationActionPerformed', (action) => {
           console.log('FCM Action performed (notification tapped):', action);
           // أرسل حدثاً لإيقاف الإنذار عند النقر على الإشعار
           window.dispatchEvent(new CustomEvent('fcm-notification-tapped', {
@@ -181,13 +194,20 @@ function AppContent() {
           }));
         });
 
+        if (cancelled) return;
+        await PushNotifications.register();
       } catch (err) {
         console.warn('FCM registration skipped or not supported:', err);
       }
     };
 
     setupPushNotifications();
-  }, [user]);
+
+    return () => {
+      cancelled = true;
+      listenerHandles.forEach(handle => handle.remove());
+    };
+  }, [userId]);
   
   // Array of admin-only emails that should never see the storefront
   const ADMIN_ONLY_EMAILS = ['admin@50fakha.com'];

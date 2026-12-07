@@ -66,38 +66,81 @@ export default function Navbar() {
     }
   };
 
+  // The orders page shows its own status alert, so the navbar stays quiet there
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
+  const userId = user?.id;
+
   // Realtime subscription for order status updates
   useEffect(() => {
-    if (!user) {
+    orderStatusCache.current = {};
+    if (!userId) {
       setStatusNotification(null);
       return;
     }
 
+    // Start from the statuses the orders have now. An update only alerts the
+    // customer when the status really changed: archiving or clearing an order
+    // used to announce its old status (such as "تم التوصيل") again.
+    const loadCurrentStatuses = async () => {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('id, status')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) {
+        console.error('Error loading order statuses:', error.message);
+        return;
+      }
+      (data || []).forEach(order => {
+        if (orderStatusCache.current[order.id] === undefined) {
+          orderStatusCache.current[order.id] = order.status;
+        }
+      });
+    };
+    loadCurrentStatuses();
+
     const channel = supabase
-      .channel(`client-order-updates-${user.id}`)
+      .channel(`client-order-updates-${userId}`)
       .on(
         'postgres_changes',
         {
           event: 'UPDATE',
           schema: 'public',
           table: 'orders',
-          filter: `user_id=eq.${user.id}`
+          filter: `user_id=eq.${userId}`
         },
         (payload) => {
           const newOrder = payload.new;
-          if (newOrder) {
-            const lastStatus = orderStatusCache.current[newOrder.id];
-            if (lastStatus !== undefined && lastStatus === newOrder.status) {
-              return;
-            }
-            orderStatusCache.current[newOrder.id] = newOrder.status;
+          if (!newOrder) return;
 
-            playMelodicChime();
-            setStatusNotification({
-              orderNumber: newOrder.order_number,
-              status: newOrder.status,
-              id: newOrder.id
-            });
+          const lastStatus = orderStatusCache.current[newOrder.id];
+          orderStatusCache.current[newOrder.id] = newOrder.status;
+          // Unknown order (older than the ones loaded) or same status: no alert
+          if (lastStatus === undefined || lastStatus === newOrder.status) return;
+          if (pathnameRef.current === '/orders') return;
+
+          playMelodicChime();
+          setStatusNotification({
+            orderNumber: newOrder.order_number,
+            status: newOrder.status,
+            id: newOrder.id
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'orders',
+          filter: `user_id=eq.${userId}`
+        },
+        (payload) => {
+          // Remember new orders so their first status change alerts
+          if (payload.new) {
+            orderStatusCache.current[payload.new.id] = payload.new.status;
           }
         }
       )
@@ -106,7 +149,7 @@ export default function Navbar() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [userId]);
 
   // Clear notification after 6 seconds
   useEffect(() => {
