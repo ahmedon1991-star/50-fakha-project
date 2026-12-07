@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
+import { uploadReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
 
 export default function CartPage() {
   const { cartItems, removeFromCart, updateQuantity, totalAmount, clearCart, refreshPrices } = useCart();
@@ -298,9 +299,11 @@ export default function CartPage() {
     try {
       // 1. Generate 8-digit order number
       const orderNumber = Math.floor(10000000 + Math.random() * 90000000).toString();
+      let receiptPath = '';
       let receiptUrl = '';
 
-      // 2. Upload Bank receipt if bank payment
+      // 2. Upload Bank receipt if bank payment. It goes to the private
+      // "receipts" bucket: only this customer and the admin can open it.
       if (paymentMethod === 'bank' && receiptFile) {
         setUploadingReceipt(true);
         let finalReceiptFile = receiptFile;
@@ -310,23 +313,9 @@ export default function CartPage() {
           console.warn('Receipt compression failed, uploading original:', err);
         }
 
-        const fileExt = finalReceiptFile.name.split('.').pop();
-        const fileName = `receipts/${orderNumber}_receipt.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('product-images')
-          .upload(fileName, finalReceiptFile, {
-            contentType: finalReceiptFile.type,
-            cacheControl: '31536000'
-          });
-        
-        if (uploadError) throw uploadError;
-
-        const { data: publicUrlData } = supabase.storage
-          .from('product-images')
-          .getPublicUrl(fileName);
-
-        receiptUrl = publicUrlData?.publicUrl || '';
+        receiptPath = await uploadReceipt(user.id, orderNumber, finalReceiptFile);
+        // A link that expires after a week, for the WhatsApp message to the store
+        receiptUrl = await getReceiptLink(receiptPath, RECEIPT_LINK_WHATSAPP_SECONDS);
         setUploadingReceipt(false);
       }
 
@@ -335,7 +324,7 @@ export default function CartPage() {
         user_id: user.id,
         order_number: orderNumber,
         payment_method: paymentMethod,
-        transfer_receipt: receiptUrl,
+        transfer_receipt: receiptPath,
         items: cartItems.map(item => ({
           product_id: item.productId || null,
           name: item.name,

@@ -4,6 +4,7 @@ import { useCart, findProduct, unitPriceFor } from '../context/CartContext';
 import { supabase } from '../supabaseClient';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOrderNotifications, requestNotificationPermission } from '../hooks/useOrderNotifications';
+import { isPrivateReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
 
 export default function MemberOrdersPage() {
   const { user } = useAuth();
@@ -17,6 +18,7 @@ export default function MemberOrdersPage() {
   const [expandedOrders, setExpandedOrders] = useState({});
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [productsList, setProductsList] = useState([]);
+  const [receiptLinks, setReceiptLinks] = useState({}); // order id -> signed receipt link
 
   // ─── Order Status Notification Toast State ───────────────────────────────
   const [statusToast, setStatusToast] = useState(null); // { title, body, emoji, color, orderNumber, newStatus }
@@ -361,8 +363,11 @@ export default function MemberOrdersPage() {
       ? '🏦 تحويل بنكي (مرفق إشعار التحويل)' 
       : '💵 الدفع عند الاستلام (كاش)';
 
-    const bankDetailsSection = (order.payment_method === 'bank' && order.transfer_receipt)
-      ? `\n🔗 *رابط إشعار التحويل:* ${order.transfer_receipt}\n`
+    const receiptLink = isPrivateReceipt(order.transfer_receipt)
+      ? receiptLinks[order.id]
+      : order.transfer_receipt;
+    const bankDetailsSection = (order.payment_method === 'bank' && receiptLink)
+      ? `\n🔗 *رابط إشعار التحويل:* ${receiptLink}\n`
       : '';
 
     const message = `✨ *فاتورة طلب مؤكدة - 50 فاكهة* ✨\n` +
@@ -444,6 +449,13 @@ export default function MemberOrdersPage() {
 
       if (ordersErr) throw ordersErr;
       setOrders(data || []);
+
+      // Private receipts need a signed link before they can go in a WhatsApp message
+      const bankOrders = (data || []).filter(o => o.payment_method === 'bank' && isPrivateReceipt(o.transfer_receipt));
+      const links = await Promise.all(
+        bankOrders.map(o => getReceiptLink(o.transfer_receipt, RECEIPT_LINK_WHATSAPP_SECONDS))
+      );
+      setReceiptLinks(Object.fromEntries(bankOrders.map((o, i) => [o.id, links[i]])));
     } catch (err) {
       console.error(err);
       setError('تعذر تحميل طلباتك، يرجى المحاولة لاحقاً');
