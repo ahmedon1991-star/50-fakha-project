@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { Link, useNavigate } from 'react-router-dom';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
+import { toEnglishDigits } from '../utils/digits';
 
 export default function MemberDashboard() {
   const { user, logout, verifyOtp } = useAuth();
@@ -72,7 +73,7 @@ export default function MemberDashboard() {
           throw new Error('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
         }
         const { error: pwdErr } = await supabase.auth.updateUser({
-          password: password
+          password: toEnglishDigits(password)
         });
         if (pwdErr) throw pwdErr;
         setPassword('');

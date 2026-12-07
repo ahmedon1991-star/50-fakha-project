@@ -75,7 +75,13 @@ export default function LoginPage() {
       }
       navigate('/');
     } catch (err) {
-      setError(err.message || 'بيانات الدخول غير صحيحة');
+      if (err?.code === 'invalid_credentials' || err?.message === 'Invalid login credentials') {
+        setError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+      } else if (err?.code === 'email_not_confirmed' || err?.message === 'Email not confirmed') {
+        setError('لم يتم تأكيد البريد الإلكتروني بعد. افتح رسالة التأكيد في بريدك.');
+      } else {
+        setError(err?.message || 'بيانات الدخول غير صحيحة');
+      }
     } finally {
       setLoading(false);
     }
