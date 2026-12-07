@@ -1,10 +1,10 @@
 # Builds the Android app (APK).
-# - Pull requests: a build check only, no secrets and no release.
+# - Pull requests: a build check only, no signing and no release.
 # - Push to main (client changes) or "Run workflow": signed APK published as a GitHub Release.
 #   Fixed download link: https://github.com/<owner>/<repo>/releases/latest/download/50-fakha.apk
 #
+# Firebase config: client/android/app/google-services.json (tracked; not a secret).
 # Repository secrets used for the release build:
-#   GOOGLE_SERVICES_JSON      the full text of google-services.json from Firebase (push notifications)
 #   ANDROID_KEYSTORE_BASE64   the signing keystore, base64-encoded
 #   ANDROID_KEYSTORE_PASSWORD its password
 #   ANDROID_KEY_ALIAS         optional, default "fakha50"
@@ -68,18 +68,13 @@ jobs:
       - name: Copy the web app into the Android project
         run: npx cap sync android
 
-      - name: Firebase config (google-services.json)
-        if: env.RELEASE == 'true'
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      - name: Check the Firebase config (google-services.json)
         run: |
-          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
-            echo "::error::Missing secret GOOGLE_SERVICES_JSON (google-services.json from Firebase). Without it, notifications do not work and the app can crash."
-            exit 1
-          fi
-          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           node -e '
-            const j = JSON.parse(require("fs").readFileSync("android/app/google-services.json", "utf8"));
+            const f = "android/app/google-services.json";
+            const fs = require("fs");
+            if (!fs.existsSync(f)) { console.log("::error::Missing " + f + " (Firebase config). Without it, notifications do not work and the app can crash."); process.exit(1); }
+            const j = JSON.parse(fs.readFileSync(f, "utf8"));
             const ok = (j.client || []).some(c => c.client_info?.android_client_info?.package_name === "com.fakha50.app");
             if (!ok) { console.log("::error::google-services.json has no Android app with package com.fakha50.app"); process.exit(1); }
             console.log("Firebase project:", j.project_info?.project_id);

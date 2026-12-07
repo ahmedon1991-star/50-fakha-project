@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "988679078728",
+    "project_id": "fakha-project",
+    "storage_bucket": "fakha-project.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:988679078728:android:dc25c3213ba494a704297d",
+        "android_client_info": {
+          "package_name": "com.fakha50.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDAbuBmLcjJjKk9nyZfed07DD4LTYl-ACo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
