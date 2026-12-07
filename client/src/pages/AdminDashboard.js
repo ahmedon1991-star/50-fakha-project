@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import ReceiptPreview from '../components/ReceiptPreview';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -3648,21 +3649,7 @@ export default function AdminDashboard() {
                   {order.payment_method === 'bank' && order.transfer_receipt && (
                     <div className="pt-3 border-t border-dashed border-slate-100">
                       <span className="text-slate-400 text-xs font-bold block mb-2">📸 إشعار التحويل المالي المرفق:</span>
-                      <a
-                        href={order.transfer_receipt}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block relative overflow-hidden rounded-xl border border-slate-200 group hover:shadow-md transition-shadow"
-                      >
-                        <img
-                          src={order.transfer_receipt}
-                          alt="إشعار التحويل البنكي"
-                          className="max-h-48 w-auto object-contain bg-slate-50"
-                        />
-                        <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity">
-                          اضغط للتكبير 🔍
-                        </div>
-                      </a>
+                      <ReceiptPreview value={order.transfer_receipt} />
                     </div>
                   )}
                 </div>
