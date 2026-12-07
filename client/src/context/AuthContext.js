@@ -1,92 +1,139 @@
-import { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 
 const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    try {
-      const cached = localStorage.getItem('cached_user');
-      return cached ? JSON.parse(cached) : null;
-    } catch (e) {
-      return null;
-    }
-  });
-  const [loading, setLoading] = useState(true);
+const readCachedUser = () => {
+  try {
+    const cached = localStorage.getItem('cached_user');
+    return cached ? JSON.parse(cached) : null;
+  } catch (e) {
+    return null;
+  }
+};
 
-  const fetchProfile = async (sessionUser) => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('name, is_admin, phone')
-        .eq('id', sessionUser.id)
-        .single();
-      
-      if (error) throw error;
-      
-      const fullUser = {
-        id: sessionUser.id,
-        phone: data?.phone || sessionUser.phone || sessionUser.user_metadata?.phone || '',
-        email: sessionUser.email,
-        token: (await supabase.auth.getSession()).data.session?.access_token,
-        name: data?.name || 'عميلنا',
-        isAdmin: data?.is_admin || false,
-        birthdate: sessionUser.user_metadata?.birthdate || '',
-        gender: sessionUser.user_metadata?.gender || ''
-      };
-      
-      localStorage.setItem('cached_user', JSON.stringify(fullUser));
-      return fullUser;
-    } catch (err) {
-      console.error('Error fetching profile:', err.message);
-      const fallbackUser = {
-        id: sessionUser.id,
-        phone: sessionUser.phone || sessionUser.user_metadata?.phone || '',
-        email: sessionUser.email,
-        name: sessionUser.user_metadata?.name || 'عميلنا',
-        isAdmin: false,
-        birthdate: sessionUser.user_metadata?.birthdate || '',
-        gender: sessionUser.user_metadata?.gender || ''
-      };
-      localStorage.setItem('cached_user', JSON.stringify(fallbackUser));
-      return fallbackUser;
-    }
+// A user built from the sign-in session alone, for when the profile can't be read
+const fallbackUser = (sessionUser) => ({
+  id: sessionUser.id,
+  phone: sessionUser.phone || sessionUser.user_metadata?.phone || '',
+  email: sessionUser.email,
+  name: sessionUser.user_metadata?.name || 'عميلنا',
+  isAdmin: false,
+  birthdate: sessionUser.user_metadata?.birthdate || '',
+  gender: sessionUser.user_metadata?.gender || ''
+});
+
+// Reads the user's profile. Returns null if it can't be read (no network, for example).
+const fetchProfile = async (sessionUser) => {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('name, is_admin, phone')
+    .eq('id', sessionUser.id)
+    .single();
+
+  if (error) {
+    console.error('Error fetching profile:', error.message);
+    return null;
+  }
+
+  return {
+    id: sessionUser.id,
+    phone: data?.phone || sessionUser.phone || sessionUser.user_metadata?.phone || '',
+    email: sessionUser.email,
+    name: data?.name || 'عميلنا',
+    isAdmin: data?.is_admin || false,
+    birthdate: sessionUser.user_metadata?.birthdate || '',
+    gender: sessionUser.user_metadata?.gender || ''
+  };
+};
+
+const sameUser = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUserState] = useState(readCachedUser);
+  // true only while the first session loads and right after signing in.
+  // Token refreshes and returning to the tab no longer show the loading
+  // screen, which used to unmount every page and wipe open forms.
+  const [loading, setLoading] = useState(true);
+  const userRef = useRef(user);
+  // The signed-in user id as Supabase Auth last reported it (null when signed out)
+  const authUserIdRef = useRef(undefined);
+
+  // Keeps the same user object when nothing changed, so pages that depend on
+  // `user` don't reload their data or reset their forms.
+  const applyUser = (next) => {
+    const prev = userRef.current;
+    const value = prev && next && sameUser(prev, next) ? prev : next;
+    userRef.current = value;
+    setUserState(value);
+    if (value) localStorage.setItem('cached_user', JSON.stringify(value));
+    else localStorage.removeItem('cached_user');
   };
 
   useEffect(() => {
-    // 1. Get initial session
-    const getInitialSession = async () => {
-      setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        const fullUser = await fetchProfile(session.user);
-        setUser(fullUser);
-      } else {
-        setUser(null);
-        localStorage.removeItem('cached_user');
-      }
-      setLoading(false);
-    };
-    
-    getInitialSession();
+    let active = true;
 
-    // 2. Listen to auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      setLoading(true);
-      if (session?.user) {
-        const fullUser = await fetchProfile(session.user);
-        setUser(fullUser);
-      } else {
-        setUser(null);
-        localStorage.removeItem('cached_user');
+    const loadUser = async (sessionUser) => {
+      const profile = await fetchProfile(sessionUser);
+      // Signed out or switched account while the profile was loading
+      if (!active || authUserIdRef.current !== sessionUser.id) return;
+      if (profile) {
+        applyUser(profile);
+      } else if (userRef.current?.id !== sessionUser.id) {
+        applyUser(fallbackUser(sessionUser));
       }
-      setLoading(false);
+      // Otherwise keep the user we have: a network error must not take away
+      // an admin's access.
+    };
+
+    // 1. Initial session
+    const init = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const sessionUser = session?.user;
+      authUserIdRef.current = sessionUser?.id ?? null;
+      if (sessionUser) {
+        await loadUser(sessionUser);
+      } else {
+        applyUser(null);
+      }
+      if (active) setLoading(false);
+    };
+    init();
+
+    // 2. Later changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION') return; // handled by init()
+
+      const sessionUser = session?.user;
+      if (!sessionUser) {
+        authUserIdRef.current = null;
+        applyUser(null);
+        setLoading(false);
+        return;
+      }
+
+      // A refreshed token is the same user: nothing to reload
+      if (event === 'TOKEN_REFRESHED') return;
+
+      const isNewUser = authUserIdRef.current !== sessionUser.id;
+      authUserIdRef.current = sessionUser.id;
+      if (isNewUser) setLoading(true);
+
+      // Supabase warns that calling it from inside this callback can hang the
+      // app, so the profile is read right after the callback returns.
+      setTimeout(async () => {
+        await loadUser(sessionUser);
+        if (active && isNewUser && authUserIdRef.current === sessionUser.id) {
+          setLoading(false);
+        }
+      }, 0);
     });
 
     return () => {
+      active = false;
       subscription?.unsubscribe();
     };
-  }, []);
+  }, []); // eslint-disable-line
 
   const login = async (email, password) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -121,8 +168,8 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) console.error('Error signing out:', error.message);
-    setUser(null);
-    localStorage.removeItem('cached_user');
+    authUserIdRef.current = null;
+    applyUser(null);
   };
 
   return (
