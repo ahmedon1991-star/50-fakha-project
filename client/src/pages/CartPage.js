@@ -921,22 +921,22 @@ export default function CartPage() {
   }
 
   return (
-    <div className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 pb-36 lg:pb-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <div className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 pb-8 lg:pb-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
       {/* Title */}
       <div className="lg:col-span-3">
-        <h1 className="text-3xl font-extrabold text-slate-900 border-b pb-4 flex items-center gap-2">
+        <h1 className="text-3xl font-extrabold text-[#1B130D] border-b border-[#F0E1CC] pb-4 flex items-center gap-2">
           <span>🛒</span> عربة التسوق
         </h1>
       </div>
 
       {cartItems.length === 0 ? (
-        <div className="lg:col-span-3 text-center py-16 bg-white rounded-2xl shadow border border-slate-100 space-y-6">
+        <div className="lg:col-span-3 text-center py-16 bg-[#FFF7EC] rounded-2xl shadow border border-[#F0E1CC] space-y-6">
           <span className="text-6xl block">🛍️</span>
-          <h2 className="text-2xl font-bold text-slate-800">عربة التسوق فارغة حالياً</h2>
-          <p className="text-slate-500">تصفح القائمة وأضف بعض الفواكه الطازجة والعصائر اللذيذة!</p>
+          <h2 className="text-2xl font-bold text-[#1B130D]">عربة التسوق فارغة حالياً</h2>
+          <p className="text-[#6B5C4F]">تصفح القائمة وأضف بعض الفواكه الطازجة والعصائر اللذيذة!</p>
           <Link
             to="/"
-            className="inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-8 py-3 rounded-xl shadow-md transition duration-200"
+            className="inline-block bg-[#F3760C] hover:bg-[#C95A06] text-white font-bold px-8 py-3 rounded-xl shadow-md transition duration-200"
           >
             تصفح القائمة 🍉
           </Link>
@@ -948,47 +948,47 @@ export default function CartPage() {
             {cartItems.map((item) => (
               <div
                 key={item.cartKey}
-                className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 hover:shadow-md transition-all duration-200"
+                className="bg-[#FFF7EC] p-4 rounded-2xl shadow-sm border border-[#F0E1CC] flex flex-col sm:flex-row items-center justify-between gap-4 hover:shadow-md transition-all duration-200"
               >
                 <div className="flex items-center gap-4 w-full sm:w-auto">
                   <img
                     src={item.image || 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=200'}
                     alt={item.name}
-                    className="w-20 h-20 object-cover rounded-xl border border-slate-100 flex-shrink-0"
+                    className="w-20 h-20 object-cover rounded-xl border border-[#F0E1CC] flex-shrink-0"
                   />
                   <div>
-                    <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                    <h3 className="font-bold text-[#1B130D] text-lg flex items-center gap-2">
                       <span>{item.name}</span>
                       {item.selectedSize && (
-                        <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold border border-emerald-200">
+                        <span className="text-xs bg-[#FDE9D3] text-[#C95A06] px-2 py-0.5 rounded-full font-bold border border-[#FBBB82]">
                           {item.selectedSize}
                         </span>
                       )}
                     </h3>
-                    <p className="text-slate-500 text-sm mt-1">{item.price} ج.س</p>
+                    <p className="text-[#6B5C4F] text-sm mt-1">{item.price} ج.س</p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto">
                   {/* Quantity Controls */}
-                  <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
+                  <div className="flex items-center border border-[#F0E1CC] rounded-lg overflow-hidden bg-[#FBF1E4]">
                     <button
                       onClick={() => updateQuantity(item.cartKey, Math.max(1, item.quantity - 1))}
-                      className="px-3 py-1 font-bold text-slate-600 hover:bg-slate-200 transition-colors"
+                      className="px-4 py-2 font-bold text-[#6B5C4F] hover:bg-[#F0E1CC] transition-colors"
                     >
                       -
                     </button>
-                    <span className="px-4 font-bold text-slate-800">{item.quantity}</span>
+                    <span className="px-4 font-bold text-[#1B130D]">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.cartKey, item.quantity + 1)}
-                      className="px-3 py-1 font-bold text-slate-600 hover:bg-slate-200 transition-colors"
+                      className="px-4 py-2 font-bold text-[#6B5C4F] hover:bg-[#F0E1CC] transition-colors"
                     >
                       +
                     </button>
                   </div>
 
                   {/* Item Total */}
-                  <span className="font-extrabold text-emerald-700 min-w-[70px] text-left">
+                  <span className="font-extrabold text-[#C95A06] min-w-[70px] text-left">
                     {item.price * item.quantity} ج.س
                   </span>
 
@@ -1008,9 +1008,9 @@ export default function CartPage() {
           {/* Checkout & Summary Sidebar */}
           <div className="space-y-6">
             {/* Order Summary */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
-              <h2 className="text-xl font-bold text-slate-900 border-b pb-3">تفاصيل الحساب</h2>
-              <div className="flex justify-between text-slate-600">
+            <div className="bg-[#FFF7EC] p-6 rounded-2xl shadow-sm border border-[#F0E1CC] space-y-4">
+              <h2 className="text-xl font-bold text-[#1B130D] border-b border-[#F0E1CC] pb-3">تفاصيل الحساب</h2>
+              <div className="flex justify-between text-[#6B5C4F]">
                 <span>المجموع الفرعي:</span>
                 <span className="font-semibold">{totalAmount} ج.س</span>
               </div>
@@ -1020,7 +1020,7 @@ export default function CartPage() {
                   <span className="font-semibold">-{campaignDiscount} ج.س</span>
                 </div>
               )}
-              <div className="flex justify-between items-center text-slate-600">
+              <div className="flex justify-between items-center text-[#6B5C4F]">
                 <span className="flex items-center gap-1.5">
                   تكلفة التوصيل:
                   {isCampaignActive && campaign.campaign_free_delivery ? (
@@ -1045,7 +1045,7 @@ export default function CartPage() {
                 <span className="font-semibold flex items-center gap-1">
                   {(isCampaignActive && campaign.campaign_free_delivery) ? (
                     <>
-                      <span className="text-slate-400 line-through text-xs font-normal">
+                      <span className="text-[#9C7A5A] line-through text-xs font-normal">
                         {baseDeliveryFee} ج.س
                       </span>
                       <span className="text-emerald-600 font-bold">0 ج.س</span>
@@ -1053,7 +1053,7 @@ export default function CartPage() {
                   ) : (
                     <>
                       {(userOrderCount === 0 || userOrderCount === 1) && (
-                        <span className="text-slate-400 line-through text-xs font-normal">
+                        <span className="text-[#9C7A5A] line-through text-xs font-normal">
                           {baseDeliveryFee} ج.س
                         </span>
                       )}
@@ -1064,15 +1064,15 @@ export default function CartPage() {
                   )}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-900 font-extrabold text-lg border-t pt-3">
+              <div className="flex justify-between text-[#1B130D] font-extrabold text-lg border-t border-[#F0E1CC] pt-3">
                 <span>الإجمالي الكلي:</span>
-                <span className="text-emerald-700">{grandTotal} ج.س</span>
+                <span className="text-[#C95A06]">{grandTotal} ج.س</span>
               </div>
             </div>
 
             {/* Checkout Form */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
-              <h2 className="text-xl font-bold text-slate-900 border-b pb-3">بيانات الشحن والتوصيل</h2>
+            <div className="bg-[#FFF7EC] p-6 rounded-2xl shadow-sm border border-[#F0E1CC] space-y-4">
+              <h2 className="text-xl font-bold text-[#1B130D] border-b border-[#F0E1CC] pb-3">بيانات الشحن والتوصيل</h2>
               
               {error && (
                 <div className="bg-rose-50 border-r-4 border-rose-500 text-rose-700 p-3 rounded-lg text-sm" id="cart-error-alert">
@@ -1089,7 +1089,7 @@ export default function CartPage() {
               ) : user ? (
                 <form onSubmit={handleCheckout} className="space-y-5">
                   <div>
-                    <label className="block text-slate-700 text-sm font-semibold mb-1">رقم الهاتف</label>
+                    <label className="block text-[#6B5C4F] text-sm font-semibold mb-1">رقم الهاتف</label>
                     <input
                       id="checkout-phone"
                       type="tel"
@@ -1098,11 +1098,11 @@ export default function CartPage() {
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="0912345678"
                       dir="ltr"
-                      className="w-full px-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+                      className="w-full px-4 py-2 bg-white border border-[#F0E1CC] rounded-xl focus:ring-2 focus:ring-[#F3760C] focus:outline-none transition"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-700 text-sm font-semibold mb-1">العنوان بالتفصيل</label>
+                    <label className="block text-[#6B5C4F] text-sm font-semibold mb-1">العنوان بالتفصيل</label>
                     <textarea
                       id="checkout-address"
                       required
@@ -1110,21 +1110,21 @@ export default function CartPage() {
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="اسم الشارع، رقم العمارة، الشقة..."
                       rows="2"
-                      className="w-full px-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+                      className="w-full px-4 py-2 bg-white border border-[#F0E1CC] rounded-xl focus:ring-2 focus:ring-[#F3760C] focus:outline-none transition"
                     />
                   </div>
 
                   {/* Payment Method Selector */}
                   <div className="space-y-2">
-                    <label className="block text-slate-700 text-sm font-semibold">💳 طريقة الدفع</label>
+                    <label className="block text-[#6B5C4F] text-sm font-semibold">💳 طريقة الدفع</label>
                     <div className="grid grid-cols-2 gap-3">
                       <button
                         type="button"
                         onClick={() => setPaymentMethod('cash')}
                         className={`py-3 px-4 rounded-xl font-bold text-sm border-2 transition-all flex flex-col items-center gap-1 ${
                           paymentMethod === 'cash'
-                            ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200'
+                            ? 'bg-[#FDE9D3] border-[#F3760C] text-[#C95A06]'
+                            : 'bg-white border-[#F0E1CC] text-[#6B5C4F] hover:border-[#FBBB82]'
                         }`}
                       >
                         <span className="text-lg">💵</span>
@@ -1135,8 +1135,8 @@ export default function CartPage() {
                         onClick={() => setPaymentMethod('bank')}
                         className={`py-3 px-4 rounded-xl font-bold text-sm border-2 transition-all flex flex-col items-center gap-1 ${
                           paymentMethod === 'bank'
-                            ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200'
+                            ? 'bg-[#FDE9D3] border-[#F3760C] text-[#C95A06]'
+                            : 'bg-white border-[#F0E1CC] text-[#6B5C4F] hover:border-[#FBBB82]'
                         }`}
                       >
                         <span className="text-lg">🏦</span>
@@ -1147,9 +1147,9 @@ export default function CartPage() {
 
                   {/* Bank Details & Receipt File Upload */}
                   {paymentMethod === 'bank' && (
-                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                      <div className="text-xs text-slate-600 space-y-1 text-right">
-                        <p className="font-bold text-slate-700">بيانات الحساب للتحويل البنكي:</p>
+                    <div className="p-4 bg-[#FBF1E4] rounded-2xl border border-[#F0E1CC] space-y-3">
+                      <div className="text-xs text-[#6B5C4F] space-y-1 text-right">
+                        <p className="font-bold text-[#6B5C4F]">بيانات الحساب للتحويل البنكي:</p>
                         <p>🏦 البنك: <span className="font-bold">{bankName || 'غير محدد'}</span></p>
                         <p>💳 رقم الحساب: <span className="font-mono font-bold">{bankAccount || 'غير محدد'}</span></p>
                         <p>👤 اسم صاحب الحساب: <span className="font-bold">{bankHolderName || 'غير محدد'}</span></p>
@@ -1162,7 +1162,7 @@ export default function CartPage() {
                           accept="image/*"
                           required
                           onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
-                          className="w-full text-xs text-slate-650 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                          className="w-full text-xs text-[#6B5C4F] file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#FDE9D3] file:text-[#C95A06] hover:file:bg-[#FBDDBE]"
                         />
                       </div>
                     </div>
@@ -1173,7 +1173,7 @@ export default function CartPage() {
                     type="submit"
                     disabled={loading}
                     className={`w-full py-3 px-4 rounded-xl text-white font-bold text-lg shadow hover:shadow-md transition duration-200 ${
-                      loading ? 'bg-emerald-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'
+                      loading ? 'bg-[#FBBB82] cursor-not-allowed' : 'bg-[#F3760C] hover:bg-[#C95A06]'
                     }`}
                   >
                     {loading 
@@ -1183,10 +1183,10 @@ export default function CartPage() {
                 </form>
               ) : (
                 <div className="text-center py-4 space-y-3">
-                  <p className="text-slate-500 text-sm">يجب تسجيل الدخول لإتمام عملية الشراء</p>
+                  <p className="text-[#6B5C4F] text-sm">يجب تسجيل الدخول لإتمام عملية الشراء</p>
                   <Link
                     to="/login"
-                    className="block w-full bg-yellow-400 hover:bg-yellow-500 text-emerald-950 font-bold py-2.5 rounded-xl text-center shadow transition duration-200"
+                    className="block w-full bg-[#1B130D] hover:bg-[#3A2A1E] text-white font-bold py-3 rounded-xl text-center shadow transition duration-200"
                   >
                     تسجيل الدخول الآن
                   </Link>

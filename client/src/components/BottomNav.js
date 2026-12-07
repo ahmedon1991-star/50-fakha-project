@@ -69,6 +69,7 @@ export default function BottomNav() {
         borderTop: '1px solid #F0E1CC',
         zIndex: 100,
         fontFamily: "'Tajawal', sans-serif",
+        paddingBottom: 'env(safe-area-inset-bottom)',
       }}
       className="md:hidden"
     >
@@ -106,45 +107,6 @@ export default function BottomNav() {
             <span>{tab.label}</span>
           </Link>
         ))}
-      </div>
-
-      {/* ── Footer Strip: Address + Legal Links ── */}
-      <div style={{
-        borderTop: '1px solid #F0E1CC',
-        padding: '6px 16px 14px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '4px',
-      }}>
-        {/* Address */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '4px',
-          fontSize: '10px', color: '#9C7A5A', fontWeight: 600,
-        }}>
-          <span>📍</span>
-          <span>السودان — الولاية الشمالية — دنقلا</span>
-        </div>
-
-        {/* Legal Links */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '10px',
-          fontSize: '10px',
-        }}>
-          <Link
-            to="/privacy"
-            style={{ color: '#C95A06', fontWeight: 700, textDecoration: 'none' }}
-          >
-            سياسة الخصوصية
-          </Link>
-          <span style={{ color: '#F0E1CC' }}>•</span>
-          <Link
-            to="/terms"
-            style={{ color: '#C95A06', fontWeight: 700, textDecoration: 'none' }}
-          >
-            الشروط والأحكام
-          </Link>
-        </div>
       </div>
     </nav>
   );
