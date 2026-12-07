@@ -689,28 +689,6 @@ export default function AdminDashboard() {
     fetchProducts();
   }, []);
 
-  // Manual test trigger for the new order modal (admin only)
-  const triggerTestModal = () => {
-    const testOrder = {
-      id: 'test-' + Date.now(),
-      order_number: Math.floor(10000000 + Math.random() * 90000000),
-      phone: '0501234567',
-      shipping_address: 'السودان - الخرطوم - شارع النيل',
-      notes: 'طلب تجريبي للتحقق من الميزة',
-      payment_method: 'cash',
-      total_amount: 25000,
-      items: [
-        { name: products[0]?.name || 'عصير برتقال', price: 15000, quantity: 1, selectedSize: 'كبير' },
-        { name: products[1]?.name || 'فاكهة مشكلة', price: 10000, quantity: 1, selectedSize: '' },
-      ],
-      user_id: null,
-      admin_cleared: false,
-    };
-    setLatestNewOrder(testOrder);
-    setLatestNewOrderCustomerName('عميل تجريبي');
-    startAlarm(testOrder.order_number);
-  };
-
   const checkForNewOrders = async () => {
     if (!hasInitializedAlerts.current) return;
     try {
@@ -955,11 +933,10 @@ export default function AdminDashboard() {
       // Same 5-minute window the alarm uses (checkForNewOrders). It was 60
       // seconds, so an order found by the 10-second polling a bit late, or a
       // phone clock a minute off, rang the alarm but was never auto-accepted.
-      const isTestOrder = String(latestNewOrder.id).startsWith('test-');
       const orderTime = Date.parse(latestNewOrder.created_at);
       const isRecent = Number.isFinite(orderTime) && Date.now() - orderTime < 5 * 60 * 1000;
 
-      if (isTestOrder || !isRecent) {
+      if (!isRecent) {
         if (countdownIntervalRef.current) {
           clearInterval(countdownIntervalRef.current);
           countdownIntervalRef.current = null;

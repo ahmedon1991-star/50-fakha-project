@@ -17,8 +17,5 @@
   "bugs": {
     "url": "https://github.com/ahmedon1991-star/50-fakha-project/issues"
   },
-  "homepage": "https://github.com/ahmedon1991-star/50-fakha-project#readme",
-  "dependencies": {
-    "@supabase/server": "^1.2.0"
-  }
+  "homepage": "https://github.com/ahmedon1991-star/50-fakha-project#readme"
 }

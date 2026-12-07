@@ -713,21 +713,6 @@ export default function CartPage() {
     return canvas;
   };
 
-  const copyInvoiceAsImage = async () => {
-    try {
-      const canvas = await generateInvoiceCanvas(lastOrderDetails);
-      canvas.toBlob(async (blob) => {
-        if (!blob) return;
-        const item = new ClipboardItem({ 'image/png': blob });
-        await navigator.clipboard.write([item]);
-        alert('📋 تم نسخ صورة الفاتورة الاحترافية لحافظة جهازك بنجاح! يمكنك الآن لصقها (Ctrl + V) مباشرة للعميل في المحادثة.');
-      }, 'image/png');
-    } catch (err) {
-      console.error(err);
-      alert('تعذر نسخ الصورة تلقائياً. يرجى تحميل الفاتورة كصورة أولاً.');
-    }
-  };
-
   const copyInvoiceAsImageQuiet = async () => {
     const canvas = await generateInvoiceCanvas(lastOrderDetails);
     return new Promise((resolve, reject) => {
