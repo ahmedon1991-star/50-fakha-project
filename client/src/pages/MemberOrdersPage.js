@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
+import { useCart, findProduct, unitPriceFor } from '../context/CartContext';
 import { supabase } from '../supabaseClient';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOrderNotifications, requestNotificationPermission } from '../hooks/useOrderNotifications';
@@ -52,7 +52,9 @@ export default function MemberOrdersPage() {
     };
     const fetchProductsList = async () => {
       try {
-        const { data } = await supabase.from('products').select('name, image');
+        const { data } = await supabase
+          .from('products')
+          .select('id, name, image, price, discount_price, sizes, available');
         if (data) {
           setProductsList(data);
         }
@@ -456,19 +458,25 @@ export default function MemberOrdersPage() {
 
   const handleReorder = (order) => {
     if (!order.items || !Array.isArray(order.items)) return;
+    // Add the current product (today's price), not the old order line:
+    // old lines have no product id, so they would all merge into one cart item.
+    const skipped = [];
     order.items.forEach(item => {
-      const productObj = {
-        id: item.product_id,
-        name: item.name,
-        price: item.price,
-        image: item.image || ''
-      };
+      const product = findProduct(productsList, item.product_id, item.name);
+      const size = item.selectedSize || null;
+      const price = product ? unitPriceFor(product, size) : null;
+      if (!product || product.available === false || price === null) {
+        skipped.push(item.name);
+        return;
+      }
       for (let i = 0; i < (item.quantity || 1); i++) {
-        addToCart(productObj, item.selectedSize || null, item.price);
+        addToCart(product, size, size ? price : null);
       }
     });
-    setSuccessMsg('تمت إعادة إضافة جميع الأصناف إلى السلة بنجاح! 🛒✨');
-    setTimeout(() => setSuccessMsg(''), 4000);
+    setSuccessMsg(skipped.length === 0
+      ? 'تمت إعادة إضافة جميع الأصناف إلى السلة بنجاح! 🛒✨'
+      : `تمت إضافة الأصناف المتوفرة إلى السلة. غير متوفر حالياً: ${skipped.join('، ')}`);
+    setTimeout(() => setSuccessMsg(''), skipped.length === 0 ? 4000 : 7000);
   };
 
   const getStepIndex = (status) => {
