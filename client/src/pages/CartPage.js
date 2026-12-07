@@ -4,6 +4,11 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { uploadReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
+import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
+
+// While the success screen waits for the store to accept the order, Realtime
+// brings the status at once; this slower check is only a fallback.
+const STATUS_POLL_MS = 15000;
 
 export default function CartPage() {
   const { cartItems, removeFromCart, updateQuantity, totalAmount, clearCart, refreshPrices } = useCart();
@@ -12,6 +17,11 @@ export default function CartPage() {
 
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
+
+  // Start from the phone number saved in the customer's profile
+  useEffect(() => {
+    if (user?.phone) setPhone(prev => prev || user.phone);
+  }, [user?.phone]); // eslint-disable-line
   const [loading, setLoading] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -52,24 +62,31 @@ export default function CartPage() {
 
     let currentStatus = 'قيد الانتظار';
     let stopped = false;
+    const isFinal = (status) => status === 'ملغي' || status === 'تم التوصيل';
 
-    // Immediately fetch current status from DB to avoid missing updates
-    const fetchCurrentStatus = async () => {
+    const applyStatus = (status) => {
+      if (status && status !== currentStatus) {
+        currentStatus = status;
+        setOrderStatus(status);
+      }
+      if (isFinal(status)) stopped = true;
+    };
+
+    // Reads the current status from the database
+    const checkStatus = async () => {
+      if (stopped) return;
       try {
         const { data, error } = await supabase
           .from('orders')
           .select('status')
           .eq('id', insertedOrderId)
           .maybeSingle();
-        if (!error && data && data.status !== currentStatus) {
-          currentStatus = data.status;
-          setOrderStatus(data.status);
-        }
+        if (!error && data) applyStatus(data.status);
       } catch (err) {
-        console.error('Initial status fetch error:', err);
+        console.error('Error checking order status:', err);
       }
     };
-    fetchCurrentStatus();
+    checkStatus();
 
     // 1. Subscribe to Postgres Changes. Only this customer's own order reaches
     // them (RLS). The old public "order-status-broadcast" channel let anyone
@@ -86,46 +103,32 @@ export default function CartPage() {
         },
         (payload) => {
           const updatedOrder = payload.new;
-          if (updatedOrder) {
-            console.log('Realtime order update received:', updatedOrder);
-            currentStatus = updatedOrder.status;
-            setOrderStatus(updatedOrder.status);
-          }
+          if (updatedOrder) applyStatus(updatedOrder.status);
         }
       )
       .subscribe();
 
-    // 2. Robust Polling Fallback - polls every 2 seconds, never stops until final status
-    const pollInterval = setInterval(async () => {
-      if (stopped) return;
-      try {
-        const { data, error } = await supabase
-          .from('orders')
-          .select('status')
-          .eq('id', insertedOrderId)
-          .maybeSingle();
-        
-        if (!error && data) {
-          if (data.status !== currentStatus) {
-            console.log('Polling detected status update:', data.status);
-            currentStatus = data.status;
-            setOrderStatus(data.status);
-          }
-          // Stop polling only when reaching a truly final state
-          if (data.status === 'ملغي' || data.status === 'تم التوصيل') {
-            stopped = true;
-            clearInterval(pollInterval);
-          }
-        }
-      } catch (err) {
-        console.error('Error polling status:', err);
+    // 2. Fallback in case Realtime misses an update: check every 15 seconds
+    // while the page is visible (it was every 2 seconds, all the time, for
+    // every customer waiting), and right away when the customer comes back.
+    const pollInterval = setInterval(() => {
+      if (stopped) {
+        clearInterval(pollInterval);
+        return;
       }
-    }, 2000);
+      if (document.visibilityState === 'visible') checkStatus();
+    }, STATUS_POLL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') checkStatus();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       stopped = true;
       supabase.removeChannel(postgresChannel);
       clearInterval(pollInterval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [insertedOrderId]);
 
@@ -281,11 +284,10 @@ export default function CartPage() {
       return;
     }
 
-    // Validate phone number: must be exactly 10 digits (strip spaces and hyphens first)
-    const cleanPhone = phone.replace(/[\s-]/g, '');
-    const phoneRegex = /^\d{10}$/;
-    if (!phoneRegex.test(cleanPhone)) {
-      setError('يرجى إدخال رقم هاتف صحيح مكون من 10 أرقام (مثال: 0912345678)');
+    // Same phone rules as registration: 0912345678 or +249912345678, saved as +249912345678
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setError(`يرجى إدخال رقم هاتف صحيح (مثال: ${PHONE_EXAMPLE})`);
       return;
     }
 
@@ -338,17 +340,27 @@ export default function CartPage() {
         status: 'قيد الانتظار'
       };
 
-      // The database recalculates prices and totals (trigger price_new_order),
-      // so read the saved order back and show those numbers, not ours.
-      const { data: insertedData, error: insertError } = await supabase
+      // The database recalculates prices and totals (trigger price_new_order)
+      // and gives the order another number if this one is taken (trigger
+      // ensure_unique_order_number), so read the saved order back and show
+      // its numbers, not ours.
+      const insertOrder = () => supabase
         .from('orders')
         .insert(orderPayload)
         .select('*')
         .single();
 
+      let { data: insertedData, error: insertError } = await insertOrder();
+      // Two customers got the same number at the same moment: the database
+      // picks a new one on the second try.
+      if (insertError?.code === '23505') {
+        ({ data: insertedData, error: insertError } = await insertOrder());
+      }
+
       if (insertError) throw insertError;
 
       const insertedId = insertedData?.id;
+      const savedOrderNumber = insertedData?.order_number || orderNumber;
       const savedItems = Array.isArray(insertedData?.items) ? insertedData.items : orderPayload.items;
       const savedTotal = insertedData?.total_amount ?? grandTotal;
       const savedSubtotal = insertedData?.subtotal ?? totalAmount;
@@ -365,7 +377,7 @@ export default function CartPage() {
 
       // Save details for success screen invoice preview & WhatsApp link
       const savedDetails = {
-        orderNumber,
+        orderNumber: savedOrderNumber,
         items: savedItems,
         totalAmount: savedSubtotal,
         discount: savedDiscount,
@@ -826,10 +838,10 @@ export default function CartPage() {
             </div>
             
             <div className="space-y-1.5 text-xs sm:text-sm text-slate-600">
-              <p>👤 **العميل:** {user?.name}</p>
-              <p>📞 **الهاتف:** {lastOrderDetails.phone}</p>
-              <p>📍 **العنوان:** {lastOrderDetails.address}</p>
-              <p>💳 **طريقة الدفع:** {lastOrderDetails.paymentMethod === 'bank' ? 'تحويل بنكي 🏦' : 'الدفع عند الاستلام 💵'}</p>
+              <p>👤 <strong>العميل:</strong> {user?.name}</p>
+              <p>📞 <strong>الهاتف:</strong> <span dir="ltr">{lastOrderDetails.phone}</span></p>
+              <p>📍 <strong>العنوان:</strong> {lastOrderDetails.address}</p>
+              <p>💳 <strong>طريقة الدفع:</strong> {lastOrderDetails.paymentMethod === 'bank' ? 'تحويل بنكي 🏦' : 'الدفع عند الاستلام 💵'}</p>
             </div>
 
             <div className="border-t pt-3 space-y-2">
@@ -1099,7 +1111,8 @@ export default function CartPage() {
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="01xxxxxxxxx"
+                      placeholder="0912345678"
+                      dir="ltr"
                       className="w-full px-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
                     />
                   </div>

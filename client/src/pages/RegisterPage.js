@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
+import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 
 const STYLE = {
   bg: { background: '#EFE3CF', fontFamily: "'Tajawal', sans-serif" },
@@ -58,10 +59,13 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
 
-    if (!phone.startsWith('+')) {
-      setError('يرجى كتابة رقم الهاتف بصيغة دولية تبدأ بـ + (مثال: +249912345678)');
+    // Accepts 0912345678 as well as +249912345678; saved as +249912345678
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setError(`يرجى كتابة رقم هاتف صحيح (مثال: ${PHONE_EXAMPLE})`);
       return;
     }
+    setPhone(cleanPhone);
 
     setLoading(true);
     try {
@@ -69,7 +73,7 @@ export default function RegisterPage() {
       // profiles is no longer readable by visitors, so ask the database
       // function phone_exists, which only answers true or false.
       const { data: phoneTaken, error: phoneCheckErr } = await supabase
-        .rpc('phone_exists', { p_phone: phone.trim() });
+        .rpc('phone_exists', { p_phone: cleanPhone });
 
       if (phoneCheckErr) {
         console.warn('Phone validation check error:', phoneCheckErr);
@@ -82,7 +86,7 @@ export default function RegisterPage() {
       }
 
       // 2. Perform Supabase Sign Up
-      await register(name, email, phone.trim(), password);
+      await register(name, email, cleanPhone, password);
       localStorage.setItem('show_welcome_free_delivery', 'true');
       navigate('/');
     } catch (err) {
@@ -160,19 +164,19 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label style={STYLE.label}>رقم الهاتف (بصيغة دولية)</label>
+            <label style={STYLE.label}>رقم الهاتف</label>
             <input
               id="register-phone"
               type="tel"
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+249912345678"
+              placeholder="0912345678"
               style={{ ...STYLE.input, direction: 'ltr', textAlign: 'left' }}
               className="fakha-input"
             />
             <span style={{ fontSize: '11px', color: '#9C7A5A', display: 'block', marginTop: '4px', textAlign: 'right' }}>
-              يجب كتابة رمز الدولة أولاً (مثال: +249 للسودان)
+              مثال: {PHONE_EXAMPLE}
             </span>
           </div>
 

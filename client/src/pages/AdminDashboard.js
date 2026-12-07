@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import ReceiptPreview from '../components/ReceiptPreview';
+import { normalizePhone } from '../utils/phone';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -13,6 +14,34 @@ import {
   Tooltip,
   Legend
 } from 'recharts';
+
+// Supabase returns at most 1000 rows per request. Reads every page of a
+// query; buildQuery must return a new, ordered query each time.
+const PAGE_SIZE = 1000;
+async function fetchAllPages(buildQuery) {
+  const rows = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await buildQuery().range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE_SIZE) return rows;
+  }
+}
+
+// Start of the stats period, or null for all time
+function statsPeriodStart(filter) {
+  const start = new Date();
+  if (filter === 'today') {
+    start.setHours(0, 0, 0, 0);
+  } else if (filter === 'week') {
+    start.setDate(start.getDate() - 7);
+  } else if (filter === 'month') {
+    start.setDate(start.getDate() - 30);
+  } else {
+    return null;
+  }
+  return start;
+}
 
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
@@ -111,7 +140,6 @@ export default function AdminDashboard() {
 
   // Stats Filter State
   const [statsFilter, setStatsFilter] = useState('today');
-  const [allOrdersForStats, setAllOrdersForStats] = useState([]);
 
   // Order Acceptance Global Toggle State
   const [acceptingOrders, setAcceptingOrders] = useState(true);
@@ -491,11 +519,15 @@ export default function AdminDashboard() {
     if (activeTab === 'settings') fetchAppSettings();
   }, [activeTab]);
 
-  // Recompute stats when filter changes (without re-fetching)
+  // Reload the stats for the chosen period (only that period's orders are
+  // fetched). Skipped on the first render: the effect above loads it then.
+  const statsFilterChangedRef = useRef(false);
   useEffect(() => {
-    if (allOrdersForStats.length >= 0 && activeTab === 'stats') {
-      computeStatsFromOrders(allOrdersForStats, statsFilter);
+    if (!statsFilterChangedRef.current) {
+      statsFilterChangedRef.current = true;
+      return;
     }
+    if (activeTab === 'stats') fetchData();
   }, [statsFilter]); // eslint-disable-line
 
   // Helper to convert date to YYYY-MM-DD in local timezone
@@ -545,14 +577,20 @@ export default function AdminDashboard() {
     setError('');
     try {
       if (activeTab === 'stats') {
-        const { data: allOrders, error: ordErr } = await supabase
-          .from('orders')
-          .select('id, total_amount, status, created_at')
-          .eq('admin_cleared', false)
-          .order('created_at', { ascending: false });
-        if (ordErr) throw ordErr;
-        setAllOrdersForStats(allOrders || []);
-        computeStatsFromOrders(allOrders || [], statsFilter);
+        // Only the chosen period, read in pages: Supabase returns at most
+        // 1000 rows per request, so the stats used to stop at 1000 orders.
+        const since = statsPeriodStart(statsFilter);
+        const statsOrders = await fetchAllPages(() => {
+          let query = supabase
+            .from('orders')
+            .select('id, total_amount, status, created_at')
+            .eq('admin_cleared', false)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true });
+          if (since) query = query.gte('created_at', since.toISOString());
+          return query;
+        });
+        computeStatsFromOrders(statsOrders, statsFilter);
 
       } else if (activeTab === 'orders') {
         // Auto-archive previous day completed/cancelled orders
@@ -992,13 +1030,19 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (!editingCategory || !editCategoryName.trim()) return;
     setError('');
+    const oldName = editingCategory.name;
+    const newName = editCategoryName.trim();
     try {
+      // The database moves the products to the new name too (trigger
+      // sync_category_name); products store their category by name.
       const { error } = await supabase
         .from('categories')
-        .update({ name: editCategoryName.trim() })
+        .update({ name: newName })
         .eq('id', editingCategory.id);
       if (error) throw error;
-      setCategories(prev => prev.map(c => c.id === editingCategory.id ? { ...c, name: editCategoryName.trim() } : c).sort((a, b) => a.name.localeCompare(b.name)));
+      setCategories(prev => prev.map(c => c.id === editingCategory.id ? { ...c, name: newName } : c).sort((a, b) => a.name.localeCompare(b.name)));
+      setProducts(prev => prev.map(p => p.category === oldName ? { ...p, category: newName } : p));
+      if (selectedCategoryFilter === oldName) setSelectedCategoryFilter(newName);
       setEditingCategory(null);
       setEditCategoryName('');
     } catch (err) {
@@ -1007,7 +1051,16 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteCategory = async (catId) => {
-    if (!window.confirm('هل أنت متأكد من رغبتك في حذف هذا القسم؟ قد يؤثر ذلك على المنتجات المرتبطة به.')) return;
+    const category = categories.find(c => c.id === catId);
+    const productCount = category ? products.filter(p => p.category === category.name).length : 0;
+    // Deleting a category left its products in no category, hidden from the
+    // store's category lists. The database refuses it too (trigger
+    // prevent_delete_used_category).
+    if (productCount > 0) {
+      setError(`لا يمكن حذف القسم "${category.name}" لأن فيه ${productCount} منتج. انقل المنتجات لقسم آخر أولاً.`);
+      return;
+    }
+    if (!window.confirm('هل أنت متأكد من رغبتك في حذف هذا القسم؟')) return;
     setError('');
     try {
       const { error } = await supabase
@@ -2300,12 +2353,15 @@ export default function AdminDashboard() {
                           <p className="text-slate-500 text-sm">جاري تحميل الأرشيف...</p>
                         </div>
                       ) : (() => {
+                        // A phone typed as 0912345678 also finds +249912345678
+                        const searchPhone = normalizePhone(archiveSearch);
                         const filtered = archiveOrders.filter(o => {
                           if (!archiveSearch.trim()) return true;
                           const q = archiveSearch.trim().toLowerCase();
                           return o.id?.toLowerCase().includes(q) ||
-                                 o.order_number?.toLowerCase().includes(q) ||
-                                 o.phone?.toLowerCase().includes(q);
+                                 String(o.order_number ?? '').toLowerCase().includes(q) ||
+                                 o.phone?.toLowerCase().includes(q) ||
+                                 (searchPhone && normalizePhone(o.phone) === searchPhone);
                         });
                         return filtered.length === 0 ? (
                           <div className="p-16 text-center text-slate-400 space-y-3">
