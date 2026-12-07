@@ -118,6 +118,9 @@ export default function AdminDashboard() {
   const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
   const [archiveOrders, setArchiveOrders] = useState([]);
   const [archiveSearch, setArchiveSearch] = useState('');
+  // The archive can hold thousands of orders: show them 100 at a time
+  const ARCHIVE_STEP = 100;
+  const [archiveVisible, setArchiveVisible] = useState(ARCHIVE_STEP);
   const [archiveLoading, setArchiveLoading] = useState(false);
 
   // Completed & Cancelled Orders (split from main orders list)
@@ -664,15 +667,17 @@ export default function AdminDashboard() {
   // Fetch archived orders (lazy — only when archive sub-tab is opened)
   const fetchArchiveOrders = async () => {
     setArchiveLoading(true);
+    setArchiveVisible(ARCHIVE_STEP);
     try {
-      const { data, error } = await supabase
+      // Every archived order, page by page (one request returns at most 1000)
+      const data = await fetchAllPages(() => supabase
         .from('orders')
         .select('*, profiles:user_id(name, id)')
         .eq('archived', true)
         .eq('admin_cleared', false)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      const formatted = (data || []).map(order => ({
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true }));
+      const formatted = data.map(order => ({
         ...order,
         user: order.profiles ? { name: order.profiles.name, email: '' } : null
       }));
@@ -2315,12 +2320,12 @@ export default function AdminDashboard() {
                           <input
                             type="text"
                             value={archiveSearch}
-                            onChange={e => setArchiveSearch(e.target.value)}
+                            onChange={e => { setArchiveSearch(e.target.value); setArchiveVisible(ARCHIVE_STEP); }}
                             placeholder="🔍 ابحث برقم الطلب أو رقم الهاتف..."
                             className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-400 focus:outline-none text-right text-sm"
                           />
                           {archiveSearch && (
-                            <button onClick={() => setArchiveSearch('')} className="absolute left-3 top-3 text-slate-400 hover:text-slate-700">✕</button>
+                            <button onClick={() => { setArchiveSearch(''); setArchiveVisible(ARCHIVE_STEP); }} className="absolute left-3 top-3 text-slate-400 hover:text-slate-700">✕</button>
                           )}
                         </div>
                       </div>
@@ -2335,7 +2340,7 @@ export default function AdminDashboard() {
                         const searchPhone = normalizePhone(archiveSearch);
                         const filtered = archiveOrders.filter(o => {
                           if (!archiveSearch.trim()) return true;
-                          const q = archiveSearch.trim().toLowerCase();
+                          const q = toEnglishDigits(archiveSearch.trim()).toLowerCase();
                           return o.id?.toLowerCase().includes(q) ||
                                  String(o.order_number ?? '').toLowerCase().includes(q) ||
                                  o.phone?.toLowerCase().includes(q) ||
@@ -2348,7 +2353,12 @@ export default function AdminDashboard() {
                           </div>
                         ) : (
                           <div className="p-4 grid gap-3">
-                            {filtered.map(order => (
+                            <p className="text-xs text-slate-400 font-semibold">
+                              {filtered.length > archiveVisible
+                                ? `عرض ${archiveVisible} من ${filtered.length} طلب`
+                                : `${filtered.length} طلب`}
+                            </p>
+                            {filtered.slice(0, archiveVisible).map(order => (
                               <button
                                 key={order.id}
                                 onClick={() => setSelectedOrderDetail(order)}
@@ -2369,6 +2379,14 @@ export default function AdminDashboard() {
                                 </div>
                               </button>
                             ))}
+                            {filtered.length > archiveVisible && (
+                              <button
+                                onClick={() => setArchiveVisible(v => v + ARCHIVE_STEP)}
+                                className="w-full py-3 rounded-xl border-2 border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50 transition"
+                              >
+                                عرض المزيد ({filtered.length - archiveVisible} متبقي)
+                              </button>
+                            )}
                           </div>
                         );
                       })()}
