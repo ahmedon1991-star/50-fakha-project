@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { uploadReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
+import { orderErrorMessage } from '../utils/orderErrors';
 
 // While the success screen waits for the store to accept the order, Realtime
 // brings the status at once; this slower check is only a fallback.
@@ -407,7 +408,7 @@ export default function CartPage() {
       setOrderSuccess(true);
       clearCart();
     } catch (err) {
-      setError(err.message || 'حدث خطأ أثناء إتمام الطلب، حاول مرة أخرى');
+      setError(orderErrorMessage(err));
     } finally {
       setLoading(false);
       setUploadingReceipt(false);
