@@ -17,6 +17,8 @@ import MemberDashboard from './pages/MemberDashboard';
 import MemberOrdersPage from './pages/MemberOrdersPage';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsConditions from './pages/TermsConditions';
+import AppDownloadPage from './pages/AppDownloadPage';
+import UpdateBanner from './components/UpdateBanner';
 import { supabase } from './supabaseClient';
 
 function ConfigErrorPage() {
@@ -225,6 +227,7 @@ function AppContent() {
   if (isAdminOnly) {
     return (
       <div className="min-h-screen flex flex-col" style={{ background: '#EFE3CF' }}>
+        <UpdateBanner />
         <div className="flex-grow flex flex-col">
           <Routes>
             <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
@@ -238,6 +241,8 @@ function AppContent() {
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: '#EFE3CF' }}>
+      {/* New Android app version available — app only */}
+      <UpdateBanner />
       {/* Navbar — visible on all screens */}
       <Navbar />
       <div className="flex-grow flex flex-col">
@@ -252,6 +257,7 @@ function AppContent() {
           <Route path="/orders" element={<ProtectedRoute><MemberOrdersPage /></ProtectedRoute>} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<TermsConditions />} />
+          <Route path="/app" element={<AppDownloadPage />} />
         </Routes>
       </div>
       {/* Footer — desktop only */}
