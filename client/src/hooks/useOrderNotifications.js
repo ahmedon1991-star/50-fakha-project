@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
 
 // ─── Status messages for each transition ─────────────────────────────────────
 const STATUS_MESSAGES = {
@@ -75,19 +76,30 @@ export async function requestNotificationPermission() {
 }
 
 // ─── Show browser notification ─────────────────────────────────────────────
-function showBrowserNotification(title, body, orderNumber) {
+// Phone browsers (Chrome on Android) refuse `new Notification(...)` and only
+// show notifications through the service worker, so try that first.
+async function showBrowserNotification(title, body, orderNumber) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const options = {
+    body,
+    icon: '/logo192.png',
+    badge: '/logo192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    vibrate: [200, 100, 200],
+    tag: `order-${orderNumber}`,
+    renotify: true,
+    data: { url: '/orders' },
+  };
   try {
-    const n = new Notification(title, {
-      body,
-      icon: '/logo192.png',
-      badge: '/logo192.png',
-      dir: 'rtl',
-      lang: 'ar',
-      vibrate: [200, 100, 200],
-      tag: `order-${orderNumber}`,
-      renotify: true,
-    });
+    const registration = 'serviceWorker' in navigator
+      ? await navigator.serviceWorker.getRegistration()
+      : null;
+    if (registration && registration.active) {
+      await registration.showNotification(title, options);
+      return;
+    }
+    const n = new Notification(title, options);
     n.onclick = () => {
       window.focus();
       window.location.href = '/orders';
@@ -109,9 +121,9 @@ export function useOrderNotifications(onNotification) {
   const callbackRef = useRef(onNotification);
   useEffect(() => { callbackRef.current = onNotification; }, [onNotification]);
 
-  // Register SW on mount
+  // Register SW on mount (website only: the Android app runs without it)
   useEffect(() => {
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
       navigator.serviceWorker.register('/sw.js').catch(err =>
         console.warn('SW registration failed:', err)
       );
