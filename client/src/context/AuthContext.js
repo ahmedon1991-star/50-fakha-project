@@ -1,4 +1,5 @@
 import { createContext, useState, useContext, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { supabase } from '../supabaseClient';
 import { toEnglishDigits, toArabicDigits } from '../utils/digits';
 
@@ -180,6 +181,18 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    // Forget this phone's push token, so a signed-out phone stops receiving
+    // notifications for the account (an admin's carry customers' phone numbers
+    // and addresses). Signing in again saves the token again.
+    const signedInId = authUserIdRef.current;
+    if (signedInId && Capacitor.isNativePlatform()) {
+      const { error: tokenErr } = await supabase
+        .from('profiles')
+        .update({ fcm_token: null })
+        .eq('id', signedInId);
+      if (tokenErr) console.warn('Could not clear the push token:', tokenErr.message);
+    }
+
     const { error } = await supabase.auth.signOut();
     if (error) console.error('Error signing out:', error.message);
     authUserIdRef.current = null;
