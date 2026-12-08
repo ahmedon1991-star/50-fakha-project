@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { Link, useNavigate } from 'react-router-dom';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
+import { authErrorMessage } from '../utils/authErrors';
 import { toEnglishDigits } from '../utils/digits';
 
 export default function MemberDashboard() {
@@ -94,7 +95,7 @@ export default function MemberDashboard() {
       }
       setIsEditingProfile(false);
     } catch (err) {
-      setError(err.message || 'حدث خطأ أثناء تحديث البيانات');
+      setError(authErrorMessage(err, 'حدث خطأ أثناء تحديث البيانات'));
     } finally {
       setLoading(false);
     }
@@ -123,7 +124,7 @@ export default function MemberDashboard() {
       setOtpToken('');
       setShowOtpModal(true);
     } catch (err) {
-      setError(err.message || 'Fails to send OTP verification code');
+      setError(authErrorMessage(err, 'تعذر إرسال رمز التأكيد، حاول مرة أخرى'));
     } finally {
       setLoading(false);
     }
@@ -147,7 +148,7 @@ export default function MemberDashboard() {
       setOtpToken('');
       setSuccessMsg('تم تأكيد رقم الهاتف الجديد بنجاح! 📱✨');
     } catch (err) {
-      setOtpError(err.message || 'رمز التأكيد غير صحيح، حاول مرة أخرى');
+      setOtpError(authErrorMessage(err, 'رمز التأكيد غير صحيح، حاول مرة أخرى'));
     } finally {
       setOtpLoading(false);
     }
@@ -173,7 +174,7 @@ export default function MemberDashboard() {
       logout();
       navigate('/register');
     } catch (err) {
-      setDeleteError(err.message || 'حدث خطأ أثناء حذف الحساب، اتصل بالدعم.');
+      setDeleteError(authErrorMessage(err, 'حدث خطأ أثناء حذف الحساب، اتصل بالدعم.'));
     } finally {
       setDeleteLoading(false);
     }
