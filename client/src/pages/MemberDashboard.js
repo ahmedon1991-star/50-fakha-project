@@ -7,7 +7,7 @@ import { authErrorMessage } from '../utils/authErrors';
 import { toEnglishDigits } from '../utils/digits';
 
 export default function MemberDashboard() {
-  const { user, logout, verifyOtp } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -28,12 +28,11 @@ export default function MemberDashboard() {
   const [gender, setGender] = useState(user?.gender || '');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
-  // Phone OTP Update Modal State
-  const [showOtpModal, setShowOtpModal] = useState(false);
-  const [otpToken, setOtpToken] = useState('');
-  const [tempPhone, setTempPhone] = useState('');
-  const [otpError, setOtpError] = useState('');
-  const [otpLoading, setOtpLoading] = useState(false);
+  // Phone change: its own messages, shown under its form (the page's messages
+  // are at the top, out of sight from this form on a phone)
+  const [phoneLoading, setPhoneLoading] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const [phoneSuccess, setPhoneSuccess] = useState('');
 
   useEffect(() => {
     if (user) {
@@ -101,56 +100,51 @@ export default function MemberDashboard() {
     }
   };
 
+  // The number is saved straight away. It used to need an SMS code, but the
+  // project has no SMS provider, so the request failed every time. The
+  // customer can type any number for each order anyway, and the delivery offer
+  // counts the account's own orders whatever its number is.
   const handlePhoneUpdateSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    setSuccessMsg('');
-    setLoading(true);
+    setPhoneError('');
+    setPhoneSuccess('');
 
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setPhoneError(`يرجى كتابة رقم هاتف صحيح (مثال: ${PHONE_EXAMPLE})`);
+      return;
+    }
+    if (cleanPhone === normalizePhone(user?.phone || '')) {
+      setPhoneError('هذا هو رقمك الحالي');
+      return;
+    }
+
+    setPhoneLoading(true);
     try {
-      const cleanPhone = normalizePhone(phone);
-      if (!cleanPhone) {
-        throw new Error(`يرجى كتابة رقم هاتف صحيح (مثال: ${PHONE_EXAMPLE})`);
+      const { data: taken, error: checkErr } = await supabase
+        .rpc('phone_exists', { p_phone: cleanPhone });
+      if (checkErr) throw checkErr;
+      if (taken === true) {
+        setPhoneError('رقم الهاتف هذا مسجل بالفعل لحساب آخر 🚫');
+        return;
       }
 
-      const { error: authErr } = await supabase.auth.updateUser({
-        phone: cleanPhone
-      });
-      
-      if (authErr) throw authErr;
-
-      setTempPhone(cleanPhone);
-      setOtpError('');
-      setOtpToken('');
-      setShowOtpModal(true);
-    } catch (err) {
-      setError(authErrorMessage(err, 'تعذر إرسال رمز التأكيد، حاول مرة أخرى'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOtpVerify = async (e) => {
-    e.preventDefault();
-    setOtpError('');
-    setOtpLoading(true);
-
-    try {
-      await verifyOtp(tempPhone, otpToken, name);
-      
       const { error: dbErr } = await supabase
         .from('profiles')
-        .update({ phone: tempPhone })
+        .update({ phone: cleanPhone })
         .eq('id', user.id);
-      if (dbErr) console.error('Database phone sync error:', dbErr.message);
+      if (dbErr) throw dbErr;
 
-      setShowOtpModal(false);
-      setOtpToken('');
-      setSuccessMsg('تم تأكيد رقم الهاتف الجديد بنجاح! 📱✨');
+      // Keeps the account data in step and reloads the profile on this page
+      const { error: authErr } = await supabase.auth.updateUser({ data: { phone: cleanPhone } });
+      if (authErr) console.warn('Could not update the phone in the account data:', authErr.message);
+
+      setPhone(cleanPhone);
+      setPhoneSuccess('تم تحديث رقم الهاتف بنجاح 📱');
     } catch (err) {
-      setOtpError(authErrorMessage(err, 'رمز التأكيد غير صحيح، حاول مرة أخرى'));
+      setPhoneError(authErrorMessage(err, 'تعذر تحديث رقم الهاتف، حاول مرة أخرى'));
     } finally {
-      setOtpLoading(false);
+      setPhoneLoading(false);
     }
   };
 
@@ -452,24 +446,34 @@ export default function MemberDashboard() {
               {/* Phone settings form inline inside edit mode */}
               <div className="border-t border-slate-100 pt-5 mt-5 space-y-4">
                 <h4 className="font-black text-slate-800 text-sm flex items-center gap-1.5">
-                  <span>📱</span> تحديث رقم الهاتف المؤكد
+                  <span>📱</span> تحديث رقم الهاتف
                 </h4>
+                {phoneError && (
+                  <div className="bg-rose-50 border-r-4 border-rose-500 text-rose-800 p-3 rounded-lg text-xs font-semibold" role="alert">
+                    ⚠️ {phoneError}
+                  </div>
+                )}
+                {phoneSuccess && (
+                  <div className="bg-emerald-50 border-r-4 border-emerald-500 text-emerald-800 p-3 rounded-lg text-xs font-semibold" role="status">
+                    ✅ {phoneSuccess}
+                  </div>
+                )}
                 <form onSubmit={handlePhoneUpdateSubmit} className="space-y-3">
                   <input
                     type="tel"
                     required
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => { setPhone(e.target.value); setPhoneError(''); setPhoneSuccess(''); }}
                     placeholder="0912345678"
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#b8295b] focus:outline-none transition text-left font-medium"
                     dir="ltr"
                   />
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl transition duration-200 shadow-sm text-xs"
+                    disabled={phoneLoading}
+                    className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl transition duration-200 shadow-sm text-xs disabled:opacity-60"
                   >
-                    طلب رمز تأكيد الهاتف الجديد ✉️
+                    {phoneLoading ? 'جاري الحفظ...' : 'حفظ رقم الهاتف الجديد 📱'}
                   </button>
                 </form>
               </div>
@@ -480,7 +484,7 @@ export default function MemberDashboard() {
                   <h4 className="font-black text-rose-800 text-sm flex items-center gap-1.5">
                     <span>⚠️</span> منطقة الخطر
                   </h4>
-                  <p className="text-[11px] text-slate-400">سيتم مسح حسابك وكافة بيانات الطلبات نهائياً.</p>
+                  <p className="text-[11px] text-slate-400">سيتم حذف حسابك نهائياً، وتبقى سجلات طلباتك السابقة لدى المحل.</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -499,65 +503,6 @@ export default function MemberDashboard() {
           )}
         </div>
       </div>
-
-      {/* PHONE OTP VERIFICATION MODAL */}
-      {showOtpModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full overflow-hidden text-right transition-all">
-            <div className="bg-slate-900 text-white p-5 flex justify-between items-center">
-              <h3 className="text-lg font-bold">💬 تأكيد رقم الهاتف الجديد</h3>
-              <button 
-                onClick={() => setShowOtpModal(false)}
-                className="text-slate-400 hover:text-white text-xl"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleOtpVerify} className="p-6 space-y-5 text-right">
-              {otpError && (
-                <div className="bg-rose-50 border-r-4 border-rose-500 text-rose-800 p-3 rounded-lg text-xs font-semibold">
-                  ⚠️ {otpError}
-                </div>
-              )}
-              
-              <div className="text-center space-y-2">
-                <p className="text-slate-600 text-sm">أدخل رمز التأكيد (OTP) المكون من 6 أرقام المرسل إلى الرقم الجديد:</p>
-                <p className="font-bold text-slate-800 font-mono text-base">{tempPhone}</p>
-              </div>
-
-              <div>
-                <input
-                  type="text"
-                  required
-                  maxLength={6}
-                  value={otpToken}
-                  onChange={(e) => setOtpToken(e.target.value)}
-                  placeholder="123456"
-                  className="w-full text-center px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition text-2xl font-bold tracking-[0.5em] text-slate-800"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowOtpModal(false)}
-                  className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-650 rounded-xl font-bold transition"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={otpLoading}
-                  className="px-6 py-2 bg-[#b8295b] hover:bg-[#c93024] text-white rounded-xl font-bold transition shadow"
-                >
-                  {otpLoading ? 'جاري التحقق...' : 'تأكيد وحفظ الهاتف 📱'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* DELETE ACCOUNT CONFIRMATION MODAL */}
       {showDeleteModal && (
