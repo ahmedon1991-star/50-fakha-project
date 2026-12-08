@@ -9,7 +9,7 @@ export default function TermsConditions() {
         <div className="border-b pb-6 text-center sm:text-right">
           <span className="text-5xl">📄</span>
           <h1 className="text-3xl font-black text-slate-900 mt-4">الشروط والأحكام</h1>
-          <p className="text-slate-400 text-sm mt-1.5">تاريخ آخر تحديث: {new Date().toLocaleDateString('ar-EG')}</p>
+          <p className="text-slate-400 text-sm mt-1.5">تاريخ آخر تحديث: 7 ديسمبر 2026</p>
         </div>
 
         {/* Content Section */}
