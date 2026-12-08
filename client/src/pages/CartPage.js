@@ -185,14 +185,23 @@ export default function CartPage() {
         return;
       }
       try {
-        const { count, error } = await supabase
+        // Same count the server uses to price the order: this account's
+        // orders and any order with the same phone number, cancelled ones
+        // excluded, so a deleted-and-recreated account does not get the
+        // first-order offer again.
+        const { data, error } = await supabase.rpc('my_previous_orders_count');
+        if (!error && typeof data === 'number') {
+          setUserOrderCount(data);
+          return;
+        }
+        // Until the database update is applied: this account's orders only
+        const { count, error: countError } = await supabase
           .from('orders')
           .select('*', { count: 'exact', head: true })
           .eq('user_id', user.id)
-          // Cancelled orders do not use up the first-order / second-order delivery offer
           .or('status.is.null,status.neq.ملغي');
 
-        if (!error) {
+        if (!countError) {
           setUserOrderCount(count || 0);
         }
       } catch (err) {

@@ -582,6 +582,7 @@ export default function MemberDashboard() {
               <div className="space-y-2 text-slate-650 text-xs sm:text-sm">
                 <p>لتأكيد حذف الحساب، يرجى كتابة الكلمة <span className="font-black text-rose-600">حذف</span> في الحقل أدناه:</p>
                 <p className="font-semibold text-rose-800">تنبيه: هذا الإجراء سيقوم بإزالة حسابك كلياً ولا يمكن التراجع عنه!</p>
+                <p className="text-slate-500">سجل طلباتك السابقة يبقى لدى المتجر لأغراض الحسابات، ولا تتكرر عروض الطلب الأول والثاني عند التسجيل مجدداً بنفس رقم الهاتف.</p>
               </div>
 
               <div>
