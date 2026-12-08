@@ -2352,7 +2352,7 @@ export default function AdminDashboard() {
                             <p className="font-bold">{archiveSearch ? 'لا توجد نتائج مطابقة' : 'الأرشيف فارغ حالياً'}</p>
                           </div>
                         ) : (
-                          <div className="p-4 grid gap-3">
+                          <div className="p-4 grid grid-cols-1 gap-3">
                             <p className="text-xs text-slate-400 font-semibold">
                               {filtered.length > archiveVisible
                                 ? `عرض ${archiveVisible} من ${filtered.length} طلب`
@@ -2362,20 +2362,20 @@ export default function AdminDashboard() {
                               <button
                                 key={order.id}
                                 onClick={() => setSelectedOrderDetail(order)}
-                                className="w-full text-right bg-slate-50 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-white transition p-4 group"
+                                className="w-full min-w-0 text-right bg-slate-50 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-white transition p-4 group"
                               >
-                                <div className="flex items-center justify-between">
-                                  <div>
-                                    <span className="font-mono font-bold text-slate-700">#{order.order_number || order.id?.slice(0, 8)}</span>
-                                    <span className="text-slate-400 text-xs mr-3">
-                                      {new Date(order.created_at).toLocaleDateString('ar-SD', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-3">
-                                    <span className="font-bold text-slate-600">{order.user?.name || 'مجهول'}</span>
-                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getStatusColor(order.status)}`}>{order.status}</span>
-                                    <span className="font-extrabold text-slate-700">{order.total_amount} ج.س</span>
-                                  </div>
+                                {/* Short rows that fit any phone width:
+                                    number + status, customer, then date + total */}
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="font-mono font-bold text-slate-700" dir="ltr">#{order.order_number || order.id?.slice(0, 8)}</span>
+                                  <span className={`shrink-0 whitespace-nowrap text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getStatusColor(order.status)}`}>{order.status}</span>
+                                </div>
+                                <p className="mt-2 truncate font-bold text-slate-600">{order.user?.name || 'مجهول'}</p>
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                  <span className="text-slate-400 text-xs">
+                                    {new Date(order.created_at).toLocaleDateString('ar-SD-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                  </span>
+                                  <span className="shrink-0 whitespace-nowrap font-extrabold text-slate-700">{order.total_amount} ج.س</span>
                                 </div>
                               </button>
                             ))}
