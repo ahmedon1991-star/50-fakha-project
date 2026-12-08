@@ -18,6 +18,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The new-order push (notify-admin) carries click_action OPEN_ADMIN_DASHBOARD.
+                 Android opens the activity that declares it; without this, a tap did nothing. -->
+            <intent-filter>
+                <action android:name="OPEN_ADMIN_DASHBOARD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <provider
