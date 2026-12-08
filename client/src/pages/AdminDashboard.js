@@ -5,6 +5,7 @@ import { supabase } from '../supabaseClient';
 import ReceiptPreview from '../components/ReceiptPreview';
 import { normalizePhone } from '../utils/phone';
 import { toEnglishDigits } from '../utils/digits';
+import { authErrorMessage } from '../utils/authErrors';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -1440,7 +1441,7 @@ export default function AdminDashboard() {
       if (error) throw error;
       setSettingsSuccess('تم إرسال رابط تأكيد البريد الجديد. تحقق من بريدك الإلكتروني.');
       setNewEmail('');
-    } catch (err) { setSettingsError(err.message || 'خطأ أثناء تحديث البريد'); }
+    } catch (err) { setSettingsError(authErrorMessage(err, 'خطأ أثناء تحديث البريد')); }
     finally { setSettingsLoading(false); }
   };
 
@@ -1454,7 +1455,7 @@ export default function AdminDashboard() {
       if (error) throw error;
       setSettingsSuccess('تم تحديث كلمة المرور بنجاح ✅');
       setNewPassword(''); setConfirmPassword('');
-    } catch (err) { setSettingsError(err.message || 'خطأ أثناء تحديث كلمة المرور'); }
+    } catch (err) { setSettingsError(authErrorMessage(err, 'خطأ أثناء تحديث كلمة المرور')); }
     finally { setSettingsLoading(false); }
   };
 

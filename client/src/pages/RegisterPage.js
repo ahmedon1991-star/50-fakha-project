@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
+import { authErrorMessage } from '../utils/authErrors';
 
 const STYLE = {
   bg: { background: '#EFE3CF', fontFamily: "'Tajawal', sans-serif" },
@@ -98,7 +99,7 @@ export default function RegisterPage() {
       } else if (errMsg.toLowerCase().includes('phone number') || errMsg.toLowerCase().includes('phone')) {
         setError('عذراً، رقم الهاتف هذا مسجل بالفعل لحساب آخر. يرجى استخدام رقم هاتف مختلف 🚫');
       } else {
-        setError(errMsg || 'حدث خطأ أثناء إنشاء الحساب. يرجى مراجعة البيانات والمحاولة مرة أخرى.');
+        setError(authErrorMessage(err, 'حدث خطأ أثناء إنشاء الحساب. يرجى مراجعة البيانات والمحاولة مرة أخرى.'));
       }
     } finally {
       setLoading(false);
