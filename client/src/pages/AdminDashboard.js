@@ -2147,12 +2147,12 @@ export default function AdminDashboard() {
                   <button
                     key={order.id}
                     onClick={() => setSelectedOrderDetail(order)}
-                    className="w-full text-right bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-emerald-300 transition-all duration-200 p-4 group active:scale-[0.99]"
+                    className="w-full min-w-0 text-right bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-emerald-300 transition-all duration-200 p-4 group active:scale-[0.99]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       {/* Right: order info */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5">
                           <span className="font-mono font-black text-slate-800 text-base group-hover:text-emerald-700 transition-colors">
                             #{order.order_number || order.id?.slice(0, 8)}
                           </span>
@@ -2171,7 +2171,7 @@ export default function AdminDashboard() {
                       </div>
                       {/* Left: amount + arrow */}
                       <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                        <span className="font-extrabold text-emerald-700 text-lg leading-none">
+                        <span className="font-extrabold text-emerald-700 text-lg leading-none whitespace-nowrap">
                           {formatMoney(order.total_amount)}
                           <span className="text-xs font-bold text-emerald-600 mr-0.5">ج.س</span>
                         </span>
@@ -2449,17 +2449,18 @@ export default function AdminDashboard() {
                               className="bg-white p-4 rounded-3xl border border-slate-100/80 shadow-xxs hover:shadow-xs hover:border-slate-200/50 transition-all duration-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 text-right"
                             >
                               {/* Product Info (Right) */}
-                              <div className="flex items-center gap-4 w-full sm:w-auto">
+                              <div className="flex items-center gap-4 w-full sm:w-auto min-w-0">
                                 <img
                                   src={p.image || 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=100'}
                                   alt={p.name}
                                   className="w-16 h-16 object-cover rounded-2xl border border-slate-100/60 flex-shrink-0"
                                 />
-                                <div className="space-y-1">
-                                  <h4 className="font-extrabold text-slate-800 text-sm sm:text-base" style={{ fontFamily: "'Cairo', sans-serif" }}>
+                                {/* min-w-0: the one-line description must not stretch the card past the screen */}
+                                <div className="space-y-1 min-w-0 flex-1">
+                                  <h4 className="font-extrabold text-slate-800 text-sm sm:text-base break-words" style={{ fontFamily: "'Cairo', sans-serif" }}>
                                     {p.name}
                                   </h4>
-                                  <p className="text-slate-400 text-xs leading-relaxed max-w-sm sm:max-w-md truncate" title={p.description}>
+                                  <p className="text-slate-400 text-xs leading-relaxed max-w-full sm:max-w-md truncate" title={p.description}>
                                     {p.description || 'لا يوجد وصف لهذا الصنف'}
                                   </p>
                                   <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -2476,15 +2477,15 @@ export default function AdminDashboard() {
                               </div>
 
                               {/* Price, Availability & Actions (Left) */}
-                              <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-50 flex-shrink-0">
+                              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-3 gap-y-2 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-50 flex-shrink-0">
                                 <div className="text-right">
                                   <span className="text-[10px] text-slate-400 font-bold block">السعر</span>
-                                  <span className="text-sm sm:text-base font-extrabold text-[#F3760C] font-mono">{formatMoney(p.price)} ج.س</span>
+                                  <span className="text-sm sm:text-base font-extrabold text-[#F3760C] font-mono whitespace-nowrap">{formatMoney(p.price)} ج.س</span>
                                 </div>
 
                                 <button
                                   onClick={() => handleToggleAvailable(p)}
-                                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition whitespace-nowrap ${
                                     p.available
                                       ? 'bg-emerald-50 text-emerald-700 border-emerald-100/60 hover:bg-emerald-100/30'
                                       : 'bg-rose-50 text-rose-700 border-rose-100/60 hover:bg-rose-100/30'
@@ -2497,14 +2498,14 @@ export default function AdminDashboard() {
                                 <div className="flex gap-2">
                                   <button
                                     onClick={() => handleEditClick(p)}
-                                    className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl transition text-xs font-bold border border-slate-200/80 cursor-pointer flex items-center justify-center gap-1"
+                                    className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl transition text-xs font-bold border border-slate-200/80 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                                     style={{ fontFamily: "'Cairo', sans-serif" }}
                                   >
                                     ✏️ تعديل
                                   </button>
                                   <button
                                     onClick={() => handleDeleteProduct(p.id)}
-                                    className="px-3 py-1.5 bg-rose-50/50 hover:bg-rose-100/70 text-rose-700 rounded-xl transition text-xs font-bold border border-rose-200/40 cursor-pointer flex items-center justify-center gap-1"
+                                    className="px-3 py-1.5 bg-rose-50/50 hover:bg-rose-100/70 text-rose-700 rounded-xl transition text-xs font-bold border border-rose-200/40 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                                     style={{ fontFamily: "'Cairo', sans-serif" }}
                                   >
                                     🗑️ حذف
