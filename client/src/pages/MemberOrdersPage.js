@@ -5,6 +5,7 @@ import { supabase } from '../supabaseClient';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOrderNotifications, requestNotificationPermission } from '../hooks/useOrderNotifications';
 import { isPrivateReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
+import { formatMoney } from '../utils/money';
 
 export default function MemberOrdersPage() {
   const { user } = useAuth();
@@ -268,11 +269,11 @@ export default function MemberOrdersPage() {
       ctx.textAlign = 'center';
       ctx.font = 'bold 13px Courier New, monospace';
       ctx.fillText(`${item.quantity}x`, size - 260, itemY + 4);
-      ctx.fillText(`${item.price} ج.س`, size - 380, itemY + 4);
+      ctx.fillText(`${formatMoney(item.price)} ج.س`, size - 380, itemY + 4);
 
       ctx.textAlign = 'left';
       ctx.font = 'bold 14px Courier New, monospace';
-      ctx.fillText(`${item.price * item.quantity} ج.س`, 55, itemY + 4);
+      ctx.fillText(`${formatMoney(item.price * item.quantity)} ج.س`, 55, itemY + 4);
 
       itemY += 42;
     }
@@ -322,12 +323,12 @@ export default function MemberOrdersPage() {
     ctx.fillStyle = '#1B130D';
     ctx.font = 'bold 14px Courier New, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${subtotal} ج.س`, size - 180, footerY + 25);
-    ctx.fillText(`${deliveryFee} ج.س`, size - 180, footerY + 55);
+    ctx.fillText(`${formatMoney(subtotal)} ج.س`, size - 180, footerY + 25);
+    ctx.fillText(`${formatMoney(deliveryFee)} ج.س`, size - 180, footerY + 55);
     
     ctx.fillStyle = '#E14133';
     ctx.font = 'bold 18px Courier New, monospace';
-    ctx.fillText(`${order.total_amount} ج.س`, size - 180, footerY + 95);
+    ctx.fillText(`${formatMoney(order.total_amount)} ج.س`, size - 180, footerY + 95);
 
     // 9. Brand Slogan Footer
     ctx.fillStyle = '#10B981';
@@ -358,7 +359,7 @@ export default function MemberOrdersPage() {
     const divider = '━━━━━━━━━━━━━━━━━━━━';
     const formattedItems = (order.items || []).map(item => 
       `• *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''}\n` +
-      `  الكمية: *${item.quantity || 1}* ✖️ ${item.price} ج.س = *${(item.price || 0) * (item.quantity || 1)} ج.س*`
+      `  الكمية: *${item.quantity || 1}* ✖️ ${formatMoney(item.price)} ج.س = *${formatMoney((item.price || 0) * (item.quantity || 1))} ج.س*`
     ).join('\n\n');
 
     const paymentText = order.payment_method === 'bank' 
@@ -382,7 +383,7 @@ export default function MemberOrdersPage() {
       `${divider}\n\n` +
       `🛒 *الأصناف المطلوبة:*\n\n${formattedItems}\n\n` +
       `${divider}\n` +
-      `💰 *الإجمالي الكلي:* *${order.total_amount} ج.س*\n` +
+      `💰 *الإجمالي الكلي:* *${formatMoney(order.total_amount)} ج.س*\n` +
       `${divider}\n` +
       bankDetailsSection +
       `\n💚 شكراً لتعاملك مع 50 فاكهة!`;
@@ -664,7 +665,7 @@ export default function MemberOrdersPage() {
                         <div className="text-left">
                           <span className="text-[9px] text-slate-400 block font-bold">الحساب الكلي</span>
                           <span className="text-xs font-black text-[#C95A06] font-mono">
-                            {order.total_amount} ج.س
+                            {formatMoney(order.total_amount)} ج.س
                           </span>
                         </div>
                       </div>
@@ -770,7 +771,7 @@ export default function MemberOrdersPage() {
                               const prodImg = getProductImage(item.name);
                               return (
                                 <div key={idx} className="flex justify-between items-center bg-white/70 p-2 rounded-xl border border-[#F0E1CC]/65 text-xs">
-                                  <span className="font-black text-emerald-700 font-mono text-[11px]">{item.price * item.quantity} ج.س</span>
+                                  <span className="font-black text-emerald-700 font-mono text-[11px]">{formatMoney(item.price * item.quantity)} ج.س</span>
                                   <div className="flex items-center gap-2">
                                     <div className="text-right">
                                       <span className="font-extrabold text-slate-800 text-[10px] sm:text-[11px]">{item.name}</span>
@@ -807,15 +808,15 @@ export default function MemberOrdersPage() {
                                   <>
                                     <div className="flex justify-between gap-6 text-slate-500">
                                       <span>المجموع الفرعي:</span>
-                                      <span className="font-semibold font-mono">{subtotal} ج.س</span>
+                                      <span className="font-semibold font-mono">{formatMoney(subtotal)} ج.س</span>
                                     </div>
                                     <div className="flex justify-between gap-6 text-slate-500">
                                       <span>تكلفة التوصيل:</span>
-                                      <span className="font-semibold font-mono">{deliveryFee} ج.س</span>
+                                      <span className="font-semibold font-mono">{formatMoney(deliveryFee)} ج.س</span>
                                     </div>
                                     <div className="flex justify-between gap-6 text-rose-800 font-black text-[11px] border-t border-dashed pt-1 mt-1">
                                       <span>الإجمالي الكلي:</span>
-                                      <span className="text-emerald-700 font-mono font-bold text-xs">{order.total_amount} ج.س</span>
+                                      <span className="text-emerald-700 font-mono font-bold text-xs">{formatMoney(order.total_amount)} ج.س</span>
                                     </div>
                                   </>
                                 );

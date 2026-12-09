@@ -6,6 +6,7 @@ import ReceiptPreview from '../components/ReceiptPreview';
 import { normalizePhone } from '../utils/phone';
 import { toEnglishDigits } from '../utils/digits';
 import { authErrorMessage } from '../utils/authErrors';
+import { formatMoney } from '../utils/money';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -2060,7 +2061,7 @@ export default function AdminDashboard() {
                   <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between">
                     <div className="space-y-1">
                       <p className="text-slate-500 text-sm font-medium">إجمالي المبيعات</p>
-                      <h3 className="text-3xl font-black text-emerald-700">{stats.totalSales} ج.س</h3>
+                      <h3 className="text-3xl font-black text-emerald-700">{formatMoney(stats.totalSales)} ج.س</h3>
                     </div>
                     <span className="text-4xl bg-emerald-50 p-3 rounded-2xl">💰</span>
                   </div>
@@ -2105,8 +2106,8 @@ export default function AdminDashboard() {
                           </defs>
                           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                           <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} />
-                          <YAxis stroke="#94a3b8" fontSize={12} />
-                          <Tooltip formatter={(value) => [`${value} ج.س`, 'المبيعات']} labelStyle={{ color: '#000' }} />
+                          <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={formatMoney} />
+                          <Tooltip formatter={(value) => [`${formatMoney(value)} ج.س`, 'المبيعات']} labelStyle={{ color: '#000' }} />
                           <Legend />
                           <Area type="monotone" dataKey="sales" name="المبيعات (ج.س)" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
                         </AreaChart>
@@ -2171,7 +2172,7 @@ export default function AdminDashboard() {
                       {/* Left: amount + arrow */}
                       <div className="flex flex-col items-end gap-2 flex-shrink-0">
                         <span className="font-extrabold text-emerald-700 text-lg leading-none">
-                          {order.total_amount}
+                          {formatMoney(order.total_amount)}
                           <span className="text-xs font-bold text-emerald-600 mr-0.5">ج.س</span>
                         </span>
                         <span className="text-slate-300 group-hover:text-emerald-400 transition-colors text-lg">←</span>
@@ -2376,7 +2377,7 @@ export default function AdminDashboard() {
                                   <span className="text-slate-400 text-xs">
                                     {new Date(order.created_at).toLocaleDateString('ar-SD-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' })}
                                   </span>
-                                  <span className="shrink-0 whitespace-nowrap font-extrabold text-slate-700">{order.total_amount} ج.س</span>
+                                  <span className="shrink-0 whitespace-nowrap font-extrabold text-slate-700">{formatMoney(order.total_amount)} ج.س</span>
                                 </div>
                               </button>
                             ))}
@@ -2478,7 +2479,7 @@ export default function AdminDashboard() {
                               <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-50 flex-shrink-0">
                                 <div className="text-right">
                                   <span className="text-[10px] text-slate-400 font-bold block">السعر</span>
-                                  <span className="text-sm sm:text-base font-extrabold text-[#F3760C] font-mono">{p.price} ج.س</span>
+                                  <span className="text-sm sm:text-base font-extrabold text-[#F3760C] font-mono">{formatMoney(p.price)} ج.س</span>
                                 </div>
 
                                 <button
@@ -3582,13 +3583,13 @@ export default function AdminDashboard() {
                                 )}
                               </h5>
                               <p className="text-slate-600 font-bold text-xs mt-1">
-                                {it.price} ج.س × {it.quantity}
+                                {formatMoney(it.price)} ج.س × {it.quantity}
                               </p>
                             </div>
                           </div>
                           
                           <span className="font-extrabold text-emerald-700 text-sm">
-                            {Number(it.price) * Number(it.quantity)} ج.س
+                            {formatMoney(Number(it.price) * Number(it.quantity))} ج.س
                           </span>
                         </div>
                       );
@@ -3600,15 +3601,15 @@ export default function AdminDashboard() {
                 <div className="bg-white p-5 rounded-2xl border border-slate-200/80 space-y-2.5 shadow-xs text-sm">
                   <div className="flex justify-between text-slate-500">
                     <span>المجموع الفرعي:</span>
-                    <span className="font-semibold">{subtotal} ج.س</span>
+                    <span className="font-semibold">{formatMoney(subtotal)} ج.س</span>
                   </div>
                   <div className="flex justify-between text-slate-500">
                     <span>تكلفة التوصيل:</span>
-                    <span className="font-semibold">{deliveryFee} ج.س</span>
+                    <span className="font-semibold">{formatMoney(deliveryFee)} ج.س</span>
                   </div>
                   <div className="flex justify-between text-slate-900 font-black text-base border-t border-dashed pt-2.5 mt-2">
                     <span>الإجمالي الكلي:</span>
-                    <span className="text-emerald-700">{order.total_amount} ج.س</span>
+                    <span className="text-emerald-700">{formatMoney(order.total_amount)} ج.س</span>
                   </div>
                 </div>
 
@@ -3751,13 +3752,13 @@ export default function AdminDashboard() {
                                 )}
                               </h5>
                               <p className="text-slate-600 font-bold text-xs mt-1">
-                                {it.price} ج.س × {it.quantity}
+                                {formatMoney(it.price)} ج.س × {it.quantity}
                               </p>
                             </div>
                           </div>
                           
                           <span className="font-extrabold text-emerald-700 text-sm">
-                            {Number(it.price) * Number(it.quantity)} ج.س
+                            {formatMoney(Number(it.price) * Number(it.quantity))} ج.س
                           </span>
                         </div>
                       );
@@ -3769,15 +3770,15 @@ export default function AdminDashboard() {
                 <div className="bg-white p-5 rounded-2xl border border-slate-200/80 space-y-2.5 shadow-xs text-sm">
                   <div className="flex justify-between text-slate-500">
                     <span>المجموع الفرعي:</span>
-                    <span className="font-semibold">{subtotal} ج.س</span>
+                    <span className="font-semibold">{formatMoney(subtotal)} ج.س</span>
                   </div>
                   <div className="flex justify-between text-slate-500">
                     <span>تكلفة التوصيل:</span>
-                    <span className="font-semibold">{deliveryFee} ج.س</span>
+                    <span className="font-semibold">{formatMoney(deliveryFee)} ج.س</span>
                   </div>
                   <div className="flex justify-between text-slate-900 font-black text-base border-t border-dashed pt-2.5 mt-2">
                     <span>الإجمالي النهائي:</span>
-                    <span className="text-emerald-700 text-lg">{order.total_amount} ج.س</span>
+                    <span className="text-emerald-700 text-lg">{formatMoney(order.total_amount)} ج.س</span>
                   </div>
                 </div>
 

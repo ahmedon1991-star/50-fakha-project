@@ -3,6 +3,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { formatMoney } from '../utils/money';
 
 // Emoji fallback map by category name
 const CATEGORY_EMOJI = {
@@ -939,13 +940,13 @@ export default function HomePage() {
                               fontFamily: "'Cairo', sans-serif",
                               fontSize: '11px', color: '#9C7A5A', textDecoration: 'line-through',
                             }}>
-                              {p.price} ج.س
+                              {formatMoney(p.price)} ج.س
                             </span>
                             <span style={{
                               fontFamily: "'Cairo', sans-serif",
                               fontWeight: 800, fontSize: '14px', color: '#F3760C',
                             }}>
-                              {p.discount_price}{' '}
+                              {formatMoney(p.discount_price)}{' '}
                               <span style={{ fontSize: '11px', fontWeight: 600 }}>ج.س</span>
                             </span>
                           </div>
@@ -954,7 +955,7 @@ export default function HomePage() {
                             fontFamily: "'Cairo', sans-serif",
                             fontWeight: 800, fontSize: '14px', color: '#C95A06',
                           }}>
-                            {minPrice}{' '}
+                            {formatMoney(minPrice)}{' '}
                             <span style={{ fontSize: '11px', color: '#9C7A5A', fontWeight: 600 }}>ج.س</span>
                           </span>
                         )}
@@ -1063,7 +1064,7 @@ export default function HomePage() {
                         }}
                       >
                         {sz.name}
-                        <span style={{ display: 'block', fontSize: '11px', opacity: 0.85 }}>{sz.price} ج.س</span>
+                        <span style={{ display: 'block', fontSize: '11px', opacity: 0.85 }}>{formatMoney(sz.price)} ج.س</span>
                       </button>
                     ))}
                   </div>
@@ -1080,13 +1081,13 @@ export default function HomePage() {
                   {(!selectedProduct.sizes || selectedProduct.sizes.length === 0) && selectedProduct.discount_price !== undefined && selectedProduct.discount_price !== null && Number(selectedProduct.discount_price) > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                       <span style={{ fontSize: '11px', color: '#9C7A5A', textDecoration: 'line-through' }}>
-                        {selectedProduct.price} ج.س
+                        {formatMoney(selectedProduct.price)} ج.س
                       </span>
                       <div style={{
                         fontFamily: "'Cairo', sans-serif",
                         fontSize: '26px', fontWeight: 900, color: '#F3760C',
                       }}>
-                        {selectedProduct.discount_price} <span style={{ fontSize: '13px', fontWeight: 600 }}>ج.س</span>
+                        {formatMoney(selectedProduct.discount_price)} <span style={{ fontSize: '13px', fontWeight: 600 }}>ج.س</span>
                       </div>
                     </div>
                   ) : (
@@ -1094,7 +1095,7 @@ export default function HomePage() {
                       fontFamily: "'Cairo', sans-serif",
                       fontSize: '26px', fontWeight: 900, color: '#C95A06',
                     }}>
-                      {getModalPrice()} <span style={{ fontSize: '13px', color: '#9C7A5A', fontWeight: 600 }}>ج.س</span>
+                      {formatMoney(getModalPrice())} <span style={{ fontSize: '13px', color: '#9C7A5A', fontWeight: 600 }}>ج.س</span>
                     </div>
                   )}
                 </div>
