@@ -6,6 +6,7 @@ import { supabase } from '../supabaseClient';
 import { uploadReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 import { orderErrorMessage } from '../utils/orderErrors';
+import { formatMoney } from '../utils/money';
 
 // While the success screen waits for the store to accept the order, Realtime
 // brings the status at once; this slower check is only a fallback.
@@ -421,7 +422,7 @@ export default function CartPage() {
     const divider = '━━━━━━━━━━━━━━━━━━━━';
     const formattedItems = details.items.map(item => 
       `• *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''}\n` +
-      `  الكمية: *${item.quantity}* ✖️ ${item.price} ج.س = *${item.price * item.quantity} ج.س*`
+      `  الكمية: *${item.quantity}* ✖️ ${formatMoney(item.price)} ج.س = *${formatMoney(item.price * item.quantity)} ج.س*`
     ).join('\n\n');
 
     const paymentText = details.paymentMethod === 'bank' 
@@ -443,10 +444,10 @@ export default function CartPage() {
       `🛒 *الأصناف المطلوبة:*\n\n${formattedItems}\n\n` +
       `${divider}\n` +
       `📊 *تفاصيل الحساب:*\n` +
-      `▫️ المجموع الفرعي: ${details.totalAmount} ج.س\n` +
-      (details.discount > 0 ? `▫️ خصم العرض: -${details.discount} ج.س\n` : '') +
-      `▫️ تكلفة التوصيل: ${details.deliveryFee} ج.س\n` +
-      `💰 *الإجمالي الكلي:* *${details.grandTotal} ج.س*\n` +
+      `▫️ المجموع الفرعي: ${formatMoney(details.totalAmount)} ج.س\n` +
+      (details.discount > 0 ? `▫️ خصم العرض: -${formatMoney(details.discount)} ج.س\n` : '') +
+      `▫️ تكلفة التوصيل: ${formatMoney(details.deliveryFee)} ج.س\n` +
+      `💰 *الإجمالي الكلي:* *${formatMoney(details.grandTotal)} ج.س*\n` +
       `${divider}\n` +
       bankDetailsSection +
       `\n💚 شكراً لطلبك من 50 فاكهة!`;
@@ -633,12 +634,12 @@ export default function CartPage() {
       ctx.fillStyle = '#6B5C4F';
       ctx.font = '14px Cairo, Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`(${item.quantity}x)  ${item.price} ج.س`, 170, startY + 15);
+      ctx.fillText(`(${item.quantity}x)  ${formatMoney(item.price)} ج.س`, 170, startY + 15);
       
       ctx.fillStyle = '#1B130D';
       ctx.font = 'bold 15px Courier New, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`${item.price * item.quantity} ج.س`, 35, startY + 15);
+      ctx.fillText(`${formatMoney(item.price * item.quantity)} ج.س`, 35, startY + 15);
       
       startY += itemHeight;
     });
@@ -690,13 +691,13 @@ export default function CartPage() {
       ctx.fillStyle = '#1B130D';
       ctx.font = 'bold 15px Courier New, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`${details.totalAmount} ج.س`, 50, totalsBoxY + 28);
-      ctx.fillText(`-${details.discount} ج.س`, 50, totalsBoxY + 54);
-      ctx.fillText(`${details.deliveryFee} ج.س`, 50, totalsBoxY + 80);
+      ctx.fillText(`${formatMoney(details.totalAmount)} ج.س`, 50, totalsBoxY + 28);
+      ctx.fillText(`-${formatMoney(details.discount)} ج.س`, 50, totalsBoxY + 54);
+      ctx.fillText(`${formatMoney(details.deliveryFee)} ج.س`, 50, totalsBoxY + 80);
       
       ctx.fillStyle = '#E14133';
       ctx.font = 'bold 20px Courier New, monospace';
-      ctx.fillText(`${details.grandTotal} ج.س`, 50, totalsBoxY + 112);
+      ctx.fillText(`${formatMoney(details.grandTotal)} ج.س`, 50, totalsBoxY + 112);
     } else {
       ctx.fillText('المجموع الفرعي:', width - 50, totalsBoxY + 30);
       ctx.fillText('تكلفة التوصيل:', width - 50, totalsBoxY + 60);
@@ -708,12 +709,12 @@ export default function CartPage() {
       ctx.fillStyle = '#1B130D';
       ctx.font = 'bold 15px Courier New, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`${details.totalAmount} ج.س`, 50, totalsBoxY + 30);
-      ctx.fillText(`${details.deliveryFee} ج.س`, 50, totalsBoxY + 60);
+      ctx.fillText(`${formatMoney(details.totalAmount)} ج.س`, 50, totalsBoxY + 30);
+      ctx.fillText(`${formatMoney(details.deliveryFee)} ج.س`, 50, totalsBoxY + 60);
       
       ctx.fillStyle = '#E14133';
       ctx.font = 'bold 20px Courier New, monospace';
-      ctx.fillText(`${details.grandTotal} ج.س`, 50, totalsBoxY + 92);
+      ctx.fillText(`${formatMoney(details.grandTotal)} ج.س`, 50, totalsBoxY + 92);
     }
     
     // Footer
@@ -845,7 +846,7 @@ export default function CartPage() {
               {lastOrderDetails.items.map((it, idx) => (
                 <div key={idx} className="flex justify-between text-xs sm:text-sm text-slate-700">
                   <span>{it.quantity}x {it.name} {it.selectedSize ? `(${it.selectedSize})` : ''}</span>
-                  <span className="font-semibold">{it.price * it.quantity} ج.س</span>
+                  <span className="font-semibold">{formatMoney(it.price * it.quantity)} ج.س</span>
                 </div>
               ))}
             </div>
@@ -853,21 +854,21 @@ export default function CartPage() {
             <div className="border-t border-dashed pt-3 space-y-1 text-xs sm:text-sm">
               <div className="flex justify-between text-slate-500">
                 <span>المجموع الفرعي:</span>
-                <span>{lastOrderDetails.totalAmount} ج.س</span>
+                <span>{formatMoney(lastOrderDetails.totalAmount)} ج.س</span>
               </div>
               {Number(lastOrderDetails.discount) > 0 && (
                 <div className="flex justify-between text-rose-600">
                   <span>خصم العرض:</span>
-                  <span>-{lastOrderDetails.discount} ج.س</span>
+                  <span>-{formatMoney(lastOrderDetails.discount)} ج.س</span>
                 </div>
               )}
               <div className="flex justify-between text-slate-500">
                 <span>تكلفة التوصيل:</span>
-                <span>{lastOrderDetails.deliveryFee} ج.س</span>
+                <span>{formatMoney(lastOrderDetails.deliveryFee)} ج.س</span>
               </div>
               <div className="flex justify-between text-slate-900 font-black text-xs sm:text-sm border-t pt-2.5 mt-1.5">
                 <span>الإجمالي الكلي:</span>
-                <span className="text-emerald-700 text-sm sm:text-base">{lastOrderDetails.grandTotal} ج.س</span>
+                <span className="text-emerald-700 text-sm sm:text-base">{formatMoney(lastOrderDetails.grandTotal)} ج.س</span>
               </div>
             </div>
           </div>
@@ -977,7 +978,7 @@ export default function CartPage() {
                         </span>
                       )}
                     </h3>
-                    <p className="text-[#6B5C4F] text-sm mt-1">{item.price} ج.س</p>
+                    <p className="text-[#6B5C4F] text-sm mt-1">{formatMoney(item.price)} ج.س</p>
                   </div>
                 </div>
 
@@ -1001,7 +1002,7 @@ export default function CartPage() {
 
                   {/* Item Total */}
                   <span className="font-extrabold text-[#C95A06] min-w-[70px] text-left">
-                    {item.price * item.quantity} ج.س
+                    {formatMoney(item.price * item.quantity)} ج.س
                   </span>
 
                   {/* Remove Button */}
@@ -1024,12 +1025,12 @@ export default function CartPage() {
               <h2 className="text-xl font-bold text-[#1B130D] border-b border-[#F0E1CC] pb-3">تفاصيل الحساب</h2>
               <div className="flex justify-between text-[#6B5C4F]">
                 <span>المجموع الفرعي:</span>
-                <span className="font-semibold">{totalAmount} ج.س</span>
+                <span className="font-semibold">{formatMoney(totalAmount)} ج.س</span>
               </div>
               {isCampaignActive && campaignDiscount > 0 && (
                 <div className="flex justify-between text-rose-700 font-bold">
                   <span>خصم العرض ({campaign.campaign_discount_percentage}%):</span>
-                  <span className="font-semibold">-{campaignDiscount} ج.س</span>
+                  <span className="font-semibold">-{formatMoney(campaignDiscount)} ج.س</span>
                 </div>
               )}
               <div className="flex justify-between items-center text-[#6B5C4F]">
@@ -1058,7 +1059,7 @@ export default function CartPage() {
                   {(isCampaignActive && campaign.campaign_free_delivery) ? (
                     <>
                       <span className="text-[#9C7A5A] line-through text-xs font-normal">
-                        {baseDeliveryFee} ج.س
+                        {formatMoney(baseDeliveryFee)} ج.س
                       </span>
                       <span className="text-emerald-600 font-bold">0 ج.س</span>
                     </>
@@ -1066,11 +1067,11 @@ export default function CartPage() {
                     <>
                       {(userOrderCount === 0 || userOrderCount === 1) && (
                         <span className="text-[#9C7A5A] line-through text-xs font-normal">
-                          {baseDeliveryFee} ج.س
+                          {formatMoney(baseDeliveryFee)} ج.س
                         </span>
                       )}
                       <span className={userOrderCount === 0 ? "text-emerald-600 font-bold" : ""}>
-                        {deliveryFee} ج.س
+                        {formatMoney(deliveryFee)} ج.س
                       </span>
                     </>
                   )}
@@ -1078,7 +1079,7 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between text-[#1B130D] font-extrabold text-lg border-t border-[#F0E1CC] pt-3">
                 <span>الإجمالي الكلي:</span>
-                <span className="text-[#C95A06]">{grandTotal} ج.س</span>
+                <span className="text-[#C95A06]">{formatMoney(grandTotal)} ج.س</span>
               </div>
             </div>
 
