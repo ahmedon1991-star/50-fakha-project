@@ -6,6 +6,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatMoney } from '../utils/money';
 import { useBranch } from '../context/BranchContext';
 import { DONGOLA_ID, menuCacheKey } from '../utils/branches';
+import useBranchOffers from '../hooks/useBranchOffers';
+import { OfferBadge, OfferedPrice } from '../components/OfferPrice';
+import { productOfferBadge, productOfferPercent } from '../utils/offers';
+import OffersStrip from '../components/OffersStrip';
 
 // Emoji fallback map by category name
 const CATEGORY_EMOJI = {
@@ -38,6 +42,7 @@ function getProductEmoji(product) {
 export default function HomePage() {
   const { user } = useAuth();
   const { branch, branchId } = useBranch();
+  const offers = useBranchOffers(branchId);
   const [products, setProducts] = useState(() => {
     try {
       const cached = localStorage.getItem(menuCacheKey('products'));
@@ -722,6 +727,9 @@ export default function HomePage() {
         )}
 
 
+        {/* ─── OFFERS ─── */}
+        <OffersStrip offers={offers} products={products} onOpenProduct={openProductModal} />
+
         {/* ─── CATEGORY CHIPS ─── */}
         <div className="chip-scroll" style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', marginBottom: '20px' }}>
           {(() => {
@@ -813,6 +821,8 @@ export default function HomePage() {
             {filteredProducts.map((p) => {
               const hasSizes = p.sizes && p.sizes.length > 0;
               const minPrice = hasSizes ? Math.min(...p.sizes.map(s => s.price)) : p.price;
+              const offerPct = productOfferPercent(p.id, offers);
+              const basePrice = hasSizes ? minPrice : (Number(p.discount_price) > 0 ? Number(p.discount_price) : Number(p.price));
               const emoji = getProductEmoji(p);
               const isNew = p.is_new || p.tag === 'جديد' || p.category === 'أصناف جديدة' || p.category === 'اصناف جديده';
               const isFamous = p.is_famous || (p.tag === 'الأشهر');
@@ -865,6 +875,7 @@ export default function HomePage() {
                     </button>
 
                     {/* Tags */}
+                    <OfferBadge label={productOfferBadge(p.id, offers)} />
                     {isFamous && (
                       <span style={{
                         position: 'absolute', top: '8px', right: '8px',
@@ -937,7 +948,9 @@ export default function HomePage() {
                         {hasSizes && (
                           <div style={{ fontSize: '9px', color: '#9C7A5A' }}>يبدأ من</div>
                         )}
-                        {(!hasSizes && p.discount_price !== undefined && p.discount_price !== null && Number(p.discount_price) > 0) ? (
+                        {offerPct > 0 ? (
+                          <OfferedPrice base={basePrice} percent={offerPct} />
+                        ) : (!hasSizes && p.discount_price !== undefined && p.discount_price !== null && Number(p.discount_price) > 0) ? (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                             <span style={{
                               fontFamily: "'Cairo', sans-serif",

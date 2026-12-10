@@ -5,6 +5,9 @@ import { supabase } from '../supabaseClient';
 import { formatMoney } from '../utils/money';
 import { useBranch } from '../context/BranchContext';
 import { menuCacheKey } from '../utils/branches';
+import useBranchOffers from '../hooks/useBranchOffers';
+import { OfferBadge, OfferedPrice } from '../components/OfferPrice';
+import { productOfferBadge, productOfferPercent } from '../utils/offers';
 
 const CATEGORY_EMOJI = {
   'عصائر طازجة': '🍊',
@@ -34,6 +37,7 @@ function getProductEmoji(product) {
 
 export default function ProductsPage() {
   const { branchId } = useBranch();
+  const offers = useBranchOffers(branchId);
   const [products, setProducts] = useState(() => {
     try {
       const cached = localStorage.getItem(menuCacheKey('products'));
@@ -167,6 +171,8 @@ export default function ProductsPage() {
   const ProductCard = ({ p }) => {
     const hasSizes = p.sizes && p.sizes.length > 0;
     const minPrice = hasSizes ? Math.min(...p.sizes.map(s => s.price)) : p.price;
+    const offerPct = productOfferPercent(p.id, offers);
+    const basePrice = hasSizes ? minPrice : (Number(p.discount_price) > 0 ? Number(p.discount_price) : Number(p.price));
     const emoji = getProductEmoji(p);
     const isFamous = p.is_famous || p.tag === 'الأشهر';
     const isNew = p.is_new || p.tag === 'جديد' || p.category === 'أصناف جديدة' || p.category === 'اصناف جديده';
@@ -191,6 +197,8 @@ export default function ProductsPage() {
           ) : (
             <span style={{ fontSize: '50px', lineHeight: 1 }}>{emoji}</span>
           )}
+
+          <OfferBadge label={productOfferBadge(p.id, offers)} />
 
           {/* Favorite Button */}
           <button
@@ -272,7 +280,9 @@ export default function ProductsPage() {
             >+</button>
             <div style={{ textAlign: 'left' }}>
               {hasSizes && <div style={{ fontSize: '9px', color: '#9C7A5A' }}>يبدأ من</div>}
-              {(!hasSizes && p.discount_price !== undefined && p.discount_price !== null && Number(p.discount_price) > 0) ? (
+              {offerPct > 0 ? (
+                <OfferedPrice base={basePrice} percent={offerPct} fontSize="13px" />
+              ) : (!hasSizes && p.discount_price !== undefined && p.discount_price !== null && Number(p.discount_price) > 0) ? (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                   <span style={{
                     fontFamily: "'Cairo', sans-serif",

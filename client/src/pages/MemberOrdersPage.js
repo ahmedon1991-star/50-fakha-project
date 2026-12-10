@@ -9,6 +9,20 @@ import { formatMoney } from '../utils/money';
 import { useBranch } from '../context/BranchContext';
 import { DONGOLA_ID } from '../utils/branches';
 
+// Subtotal, offer discount and delivery of a saved order (older orders have
+// only the total, so the delivery is what is left of it)
+function orderTotals(order) {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  const subtotal = order?.subtotal != null
+    ? Number(order.subtotal)
+    : items.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0);
+  const discount = Number(order?.discount_amount) || 0;
+  const deliveryFee = order?.delivery_fee != null
+    ? Number(order.delivery_fee)
+    : (Number(order?.total_amount) || 0) - subtotal + discount;
+  return { subtotal, discount, deliveryFee };
+}
+
 export default function MemberOrdersPage() {
   const { user } = useAuth();
   const { addToCart } = useCart();
@@ -302,13 +316,12 @@ export default function MemberOrdersPage() {
     }
 
     // Draw Totals on the bottom-right
-    const subtotal = items.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0) || 0;
-    const deliveryFee = order.total_amount - subtotal;
+    const { subtotal, discount, deliveryFee } = orderTotals(order);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#6B5C4F';
     ctx.font = '14px Cairo, Arial, sans-serif';
-    ctx.fillText('المجموع الفرعي:', size - 200, footerY + 25);
+    ctx.fillText(discount > 0 ? 'بعد خصم العروض:' : 'المجموع الفرعي:', size - 200, footerY + 25);
     ctx.fillText('تكلفة التوصيل:', size - 200, footerY + 55);
     
     ctx.fillStyle = '#E14133';
@@ -318,7 +331,7 @@ export default function MemberOrdersPage() {
     ctx.fillStyle = '#1B130D';
     ctx.font = 'bold 14px Courier New, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${formatMoney(subtotal)} ج.س`, size - 180, footerY + 25);
+    ctx.fillText(`${formatMoney(subtotal - discount)} ج.س`, size - 180, footerY + 25);
     ctx.fillText(`${formatMoney(deliveryFee)} ج.س`, size - 180, footerY + 55);
     
     ctx.fillStyle = '#E14133';
@@ -357,8 +370,9 @@ export default function MemberOrdersPage() {
     }
 
     const divider = '━━━━━━━━━━━━━━━━━━━━';
-    const formattedItems = (order.items || []).map(item => 
-      `• *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''}\n` +
+    const formattedItems = (order.items || []).map(item => item.gift
+      ? `🎁 *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''} × ${item.quantity || 1} — *هدية*`
+      : `• *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''}\n` +
       `  الكمية: *${item.quantity || 1}* ✖️ ${formatMoney(item.price)} ج.س = *${formatMoney((item.price || 0) * (item.quantity || 1))} ج.س*`
     ).join('\n\n');
 
@@ -486,6 +500,7 @@ export default function MemberOrdersPage() {
     // old lines have no product id, so they would all merge into one cart item.
     const skipped = [];
     order.items.forEach(item => {
+      if (item.gift) return; // gifts come back by themselves if the offer still runs
       const product = findProduct(productsList, item.product_id, item.name);
       const size = item.selectedSize || null;
       const price = product ? unitPriceFor(product, size) : null;
@@ -772,7 +787,7 @@ export default function MemberOrdersPage() {
                               const prodImg = getProductImage(item.name);
                               return (
                                 <div key={idx} className="flex justify-between items-center bg-white/70 p-2 rounded-xl border border-[#F0E1CC]/65 text-xs">
-                                  <span className="font-black text-emerald-700 font-mono text-[11px]">{formatMoney(item.price * item.quantity)} ج.س</span>
+                                  <span className="font-black text-emerald-700 font-mono text-[11px]">{item.gift ? '🎁 هدية' : `${formatMoney(item.price * item.quantity)} ج.س`}</span>
                                   <div className="flex items-center gap-2">
                                     <div className="text-right">
                                       <span className="font-extrabold text-slate-800 text-[10px] sm:text-[11px]">{item.name}</span>
@@ -803,14 +818,19 @@ export default function MemberOrdersPage() {
                             {/* Totals */}
                             <div className="text-left space-y-0.5 text-[9px] sm:text-[10px]">
                               {(() => {
-                                const subtotal = order.items?.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0) || 0;
-                                const deliveryFee = order.total_amount - subtotal;
+                                const { subtotal, discount, deliveryFee } = orderTotals(order);
                                 return (
                                   <>
                                     <div className="flex justify-between gap-6 text-slate-500">
                                       <span>المجموع الفرعي:</span>
                                       <span className="font-semibold font-mono">{formatMoney(subtotal)} ج.س</span>
                                     </div>
+                                    {discount > 0 && (
+                                      <div className="flex justify-between gap-6 text-rose-700">
+                                        <span>خصم العروض:</span>
+                                        <span className="font-semibold font-mono">-{formatMoney(discount)} ج.س</span>
+                                      </div>
+                                    )}
                                     <div className="flex justify-between gap-6 text-slate-500">
                                       <span>تكلفة التوصيل:</span>
                                       <span className="font-semibold font-mono">{formatMoney(deliveryFee)} ج.س</span>

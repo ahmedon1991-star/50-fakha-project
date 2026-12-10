@@ -13,6 +13,7 @@ import { useBranch } from '../context/BranchContext';
 import BranchesPanel from '../components/admin/BranchesPanel';
 import AuditLogPanel from '../components/admin/AuditLogPanel';
 import BulkPriceTool from '../components/admin/BulkPriceTool';
+import OffersPanel from '../components/admin/OffersPanel';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -2036,7 +2037,7 @@ export default function AdminDashboard() {
                   style={{ fontFamily: "'Cairo', sans-serif" }}
                 >
                   <span className="text-lg">📢</span>
-                  <span className="font-extrabold text-sm">حملة العروض (مرور عام)</span>
+                  <span className="font-extrabold text-sm">العروض والحملات</span>
                 </button>
 
                 {/* Owner: branches */}
@@ -2167,7 +2168,7 @@ export default function AdminDashboard() {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            📢 حملة العروض (مرور عام)
+            🎁 العروض والحملات
           </button>
           {branchId === DONGOLA_ID && (
             <button
@@ -3306,8 +3307,8 @@ export default function AdminDashboard() {
                 <div className="flex items-center gap-3 mb-2">
                   <span className="text-3xl">📢</span>
                   <div>
-                    <h2 className="text-2xl font-extrabold text-slate-900">إدارة حملة العروض (مرور عام)</h2>
-                    <p className="text-slate-500 text-sm">تفعيل وإدارة الحملات الترويجية والخصومات والتوصيل المجاني التلقائي</p>
+                    <h2 className="text-2xl font-extrabold text-slate-900">العروض والحملات</h2>
+                    <p className="text-slate-500 text-sm">📢 حملة الفاتورة: خصم على الطلب كلو وتوصيل مجاني، مع الشريط المتحرك والنافذة والعداد. وتحتها عروض المنتجات.</p>
                   </div>
                 </div>
 
@@ -3449,6 +3450,13 @@ export default function AdminDashboard() {
                     </button>
                   </div>
                 </form>
+
+                <OffersPanel
+                  branchId={branchId}
+                  branchName={currentBranch?.name || ''}
+                  products={products}
+                  compressImage={compressImage}
+                />
               </div>
             )}
 
@@ -3850,8 +3858,9 @@ export default function AdminDashboard() {
       {/* Realtime New Order Notification Popup */}
       {alarmActive && latestNewOrder && (() => {
         const order = latestNewOrder;
-        const subtotal = order.items?.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0) || 0;
-        const deliveryFee = (Number(order.total_amount) || 0) - subtotal;
+        const subtotal = order.subtotal != null ? Number(order.subtotal) : (order.items?.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0) || 0);
+        const discountAmount = Number(order.discount_amount) || 0;
+        const deliveryFee = order.delivery_fee != null ? Number(order.delivery_fee) : (Number(order.total_amount) || 0) - subtotal + discountAmount;
         
         return (
           <div className="fixed inset-0 bg-slate-900/95 backdrop-blur-md z-[9999] flex items-center justify-center p-4 overflow-y-auto text-right" dir="rtl">
@@ -3953,7 +3962,7 @@ export default function AdminDashboard() {
                                 )}
                               </h5>
                               <p className="text-slate-600 font-bold text-xs mt-1">
-                                {formatMoney(it.price)} ج.س × {it.quantity}
+                                {it.gift ? `🎁 هدية × ${it.quantity}` : `${formatMoney(it.price)} ج.س × ${it.quantity}`}
                               </p>
                             </div>
                           </div>
@@ -3973,6 +3982,15 @@ export default function AdminDashboard() {
                     <span>المجموع الفرعي:</span>
                     <span className="font-semibold">{formatMoney(subtotal)} ج.س</span>
                   </div>
+                  {discountAmount > 0 && (
+                    <div className="flex justify-between text-rose-700 font-bold">
+                      <span>خصم العروض:</span>
+                      <span>-{formatMoney(discountAmount)} ج.س</span>
+                    </div>
+                  )}
+                  {Array.isArray(order.offers_applied) && order.offers_applied.length > 0 && (
+                    <p className="text-[11px] text-slate-500">🎁 {order.offers_applied.map(o => o.title).join('، ')}</p>
+                  )}
                   <div className="flex justify-between text-slate-500">
                     <span>تكلفة التوصيل:</span>
                     <span className="font-semibold">{formatMoney(deliveryFee)} ج.س</span>
@@ -4011,8 +4029,9 @@ export default function AdminDashboard() {
       {/* Detailed Order View Modal */}
       {selectedOrderDetail && (() => {
         const order = selectedOrderDetail;
-        const subtotal = order.items?.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0) || 0;
-        const deliveryFee = order.total_amount - subtotal;
+        const subtotal = order.subtotal != null ? Number(order.subtotal) : (order.items?.reduce((sum, it) => sum + (Number(it.price) * Number(it.quantity)), 0) || 0);
+        const discountAmount = Number(order.discount_amount) || 0;
+        const deliveryFee = order.delivery_fee != null ? Number(order.delivery_fee) : (Number(order.total_amount) || 0) - subtotal + discountAmount;
         
         return (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-[200] p-4">
@@ -4136,7 +4155,7 @@ export default function AdminDashboard() {
                                 )}
                               </h5>
                               <p className="text-slate-600 font-bold text-xs mt-1">
-                                {formatMoney(it.price)} ج.س × {it.quantity}
+                                {it.gift ? `🎁 هدية × ${it.quantity}` : `${formatMoney(it.price)} ج.س × ${it.quantity}`}
                               </p>
                             </div>
                           </div>
@@ -4156,6 +4175,15 @@ export default function AdminDashboard() {
                     <span>المجموع الفرعي:</span>
                     <span className="font-semibold">{formatMoney(subtotal)} ج.س</span>
                   </div>
+                  {discountAmount > 0 && (
+                    <div className="flex justify-between text-rose-700 font-bold">
+                      <span>خصم العروض:</span>
+                      <span>-{formatMoney(discountAmount)} ج.س</span>
+                    </div>
+                  )}
+                  {Array.isArray(order.offers_applied) && order.offers_applied.length > 0 && (
+                    <p className="text-[11px] text-slate-500">🎁 {order.offers_applied.map(o => o.title).join('، ')}</p>
+                  )}
                   <div className="flex justify-between text-slate-500">
                     <span>تكلفة التوصيل:</span>
                     <span className="font-semibold">{formatMoney(deliveryFee)} ج.س</span>
