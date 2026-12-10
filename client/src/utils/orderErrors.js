@@ -21,3 +21,20 @@ export function orderErrorMessage(err) {
   }
   return 'حدث خطأ أثناء إتمام الطلب، حاول مرة أخرى';
 }
+
+// Image uploads in the admin dashboard (products, slider). The image store
+// takes images only, up to 5 MB.
+export function imageUploadErrorMessage(err) {
+  const message = String(err?.message || '');
+  if (/[؀-ۿ]/.test(message)) return message;
+  if (/payload too large|maximum allowed size|exceeded the maximum/i.test(message)) {
+    return 'الصورة أكبر من 5 ميقا، اختر صورة أصغر';
+  }
+  if (/mime type|invalid_mime_type|not supported/i.test(message)) {
+    return 'نوع الملف غير مدعوم، اختر صورة (JPG أو PNG أو WEBP)';
+  }
+  if (/failed to fetch|network ?error|load failed|fetch failed/i.test(message)) {
+    return 'تعذر الاتصال بالإنترنت، تأكد من الشبكة وحاول مرة أخرى';
+  }
+  return 'حدث خطأ أثناء رفع الصورة، حاول مرة أخرى';
+}
