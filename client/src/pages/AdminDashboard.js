@@ -7,6 +7,7 @@ import { normalizePhone } from '../utils/phone';
 import { toEnglishDigits } from '../utils/digits';
 import { authErrorMessage } from '../utils/authErrors';
 import { formatMoney } from '../utils/money';
+import { imageUploadErrorMessage } from '../utils/orderErrors';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -1164,7 +1165,7 @@ export default function AdminDashboard() {
       setProductForm(prev => ({ ...prev, image: publicUrl }));
     } catch (err) {
       console.error('Image upload error:', err);
-      alert('خطأ أثناء رفع الصورة: ' + (err.message || 'تأكد من تفعيل باكت التخزين product-images في Supabase وجعلها عامة (Public).'));
+      alert(imageUploadErrorMessage(err));
     } finally {
       setUploadingImage(false);
     }
@@ -1596,7 +1597,7 @@ export default function AdminDashboard() {
       setSettingsSuccess(`تم رفع الصورة رقم ${slotIdx + 1} بنجاح 🖼️. اضغط على حفظ صور السلايدر لتأكيد التغيير.`);
     } catch (err) {
       console.error(err);
-      setSettingsError(err.message || 'حدث خطأ أثناء رفع الصورة');
+      setSettingsError(imageUploadErrorMessage(err));
     } finally {
       setSliderUploading(false);
     }

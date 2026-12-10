@@ -19,3 +19,10 @@ test('never shows unknown English text', () => {
   expect(orderErrorMessage({ message: 'duplicate key value' })).toBe('حدث خطأ أثناء إتمام الطلب، حاول مرة أخرى');
   expect(orderErrorMessage(undefined)).toBe('حدث خطأ أثناء إتمام الطلب، حاول مرة أخرى');
 });
+
+test('explains image upload problems to the admin', () => {
+  const { imageUploadErrorMessage } = require('./orderErrors');
+  expect(imageUploadErrorMessage({ message: 'The object exceeded the maximum allowed size' })).toMatch(/5 ميقا/);
+  expect(imageUploadErrorMessage({ message: 'mime type text/html is not supported' })).toMatch(/نوع الملف/);
+  expect(imageUploadErrorMessage({ message: 'weird' })).toBe('حدث خطأ أثناء رفع الصورة، حاول مرة أخرى');
+});
