@@ -9,6 +9,7 @@ import { authErrorMessage } from '../utils/authErrors';
 import { formatMoney } from '../utils/money';
 import { imageUploadErrorMessage } from '../utils/orderErrors';
 import { DONGOLA_ID, branchErrorMessage } from '../utils/branches';
+import { useBranch } from '../context/BranchContext';
 import BranchesPanel from '../components/admin/BranchesPanel';
 import AuditLogPanel from '../components/admin/AuditLogPanel';
 import BulkPriceTool from '../components/admin/BulkPriceTool';
@@ -97,7 +98,8 @@ export default function AdminDashboard() {
       const ownBranch = me?.admin_branch_id || DONGOLA_ID;
       let start = ownBranch;
       if (owner) {
-        const saved = localStorage.getItem('admin_branch_view');
+        // The owner's last dashboard choice, else the branch chosen in the store
+        const saved = localStorage.getItem('admin_branch_view') || localStorage.getItem('fakha_branch_id');
         if (saved === 'all') start = null;
         else if (saved) start = saved;
       }
@@ -108,6 +110,14 @@ export default function AdminDashboard() {
     })();
     return () => { cancelled = true; };
   }, [user?.id]); // eslint-disable-line
+
+  // The store side shows the branch the admin is working on, so the admin's
+  // branch is one choice in both places.
+  const { branches: storeBranches, branchId: storeBranchId, chooseBranch: chooseStoreBranch } = useBranch();
+  useEffect(() => {
+    if (!adminInfo.loaded || !branchId || branchId === storeBranchId) return;
+    if (storeBranches.some(b => b.id === branchId)) chooseStoreBranch(branchId);
+  }, [adminInfo.loaded, branchId, storeBranches]); // eslint-disable-line
 
   const selectBranch = (id) => {
     const next = id || null;
@@ -1792,7 +1802,10 @@ export default function AdminDashboard() {
               }`}
               style={{ fontFamily: "'Cairo', sans-serif" }}
             >
-              <span>{acceptingOrders ? '🟢 استقبال الطلبات' : '🔴 استقبال الطلبات'}</span>
+              <span className="flex flex-col items-center leading-tight">
+                <span>{acceptingOrders ? '🟢 استقبال الطلبات' : '🔴 استقبال الطلبات'}</span>
+                {isOwner && currentBranch && <span className="text-[10px] font-bold opacity-90">فرع {currentBranch.name}</span>}
+              </span>
             </button>}
 
             {/* Auto Accept toggle button */}

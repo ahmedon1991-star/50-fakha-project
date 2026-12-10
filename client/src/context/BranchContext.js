@@ -91,6 +91,10 @@ export function BranchProvider({ children }) {
 
   const chooseBranch = useCallback(async (id) => {
     remember(id);
+    // An admin's store branch and dashboard branch are one choice
+    if (user?.isAdmin) {
+      try { localStorage.setItem('admin_branch_view', id); } catch { /* private mode */ }
+    }
     if (user?.id && !user.isAdmin) {
       const { error } = await supabase.from('profiles').update({ branch_id: id }).eq('id', user.id);
       if (error) console.warn('Could not save the branch:', error.message);
