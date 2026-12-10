@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { APK_DOWNLOAD_URL, LATEST_RELEASE_API, isNewerVersion } from '../utils/appRelease';
+import { APK_DOWNLOAD_URL, IS_STORE_BUILD, LATEST_RELEASE_API, isNewerVersion } from '../utils/appRelease';
 
 const CURRENT_VERSION = process.env.REACT_APP_APK_VERSION || '';
 const DISMISS_KEY = 'updateBannerDismissed';
@@ -12,7 +12,7 @@ export default function UpdateBanner() {
   const [latestTag, setLatestTag] = useState(null);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || !CURRENT_VERSION) return;
+    if (IS_STORE_BUILD || !Capacitor.isNativePlatform() || !CURRENT_VERSION) return;
     let cancelled = false;
     (async () => {
       try {

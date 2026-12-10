@@ -105,7 +105,9 @@ jobs:
       - name: Build the APK
         working-directory: client/android
         run: |
-          export VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
+          # Minutes since Nov 2023: always higher than the last build of either
+          # workflow (this APK and the Play Store bundle share the app id)
+          export VERSION_CODE=$(( ($(date +%s) - 1700000000) / 60 ))
           export VERSION_NAME="1.1.$GITHUB_RUN_NUMBER"
           if [ "$RELEASE" = "true" ]; then
             ./gradlew --no-daemon assembleRelease
