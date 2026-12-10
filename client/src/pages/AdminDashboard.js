@@ -8,6 +8,10 @@ import { toEnglishDigits } from '../utils/digits';
 import { authErrorMessage } from '../utils/authErrors';
 import { formatMoney } from '../utils/money';
 import { imageUploadErrorMessage } from '../utils/orderErrors';
+import { DONGOLA_ID, branchErrorMessage } from '../utils/branches';
+import BranchesPanel from '../components/admin/BranchesPanel';
+import AuditLogPanel from '../components/admin/AuditLogPanel';
+import BulkPriceTool from '../components/admin/BulkPriceTool';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -52,6 +56,66 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('stats');
 
+  // Branches: a branch admin works in their own branch. The owner picks a
+  // branch, or "all branches" (null) for the orders and the numbers.
+  const [branches, setBranches] = useState([]);
+  const [adminInfo, setAdminInfo] = useState({ isOwner: false, branchId: null, loaded: false });
+  const [branchId, setBranchId] = useState(null);
+  const branchIdRef = useRef(null);
+  branchIdRef.current = branchId;
+  const adminLoadedRef = useRef(false);
+  const isOwner = adminInfo.isOwner;
+  const currentBranch = branches.find(b => b.id === branchId) || null;
+  // Adds the chosen branch to a query; "all branches" leaves it as it is
+  // (the database still shows each admin their own branch only).
+  const inBranch = (query) => (branchIdRef.current ? query.eq('branch_id', branchIdRef.current) : query);
+
+  const loadBranches = async () => {
+    const { data, error } = await supabase
+      .from('branches')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('name', { ascending: true });
+    if (error) {
+      console.error('Error loading branches:', error.message);
+      return [];
+    }
+    setBranches(data || []);
+    return data || [];
+  };
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    (async () => {
+      const [{ data: me }] = await Promise.all([
+        supabase.from('profiles').select('is_owner, admin_branch_id').eq('id', user.id).maybeSingle(),
+        loadBranches()
+      ]);
+      if (cancelled) return;
+      const owner = !!me?.is_owner;
+      const ownBranch = me?.admin_branch_id || DONGOLA_ID;
+      let start = ownBranch;
+      if (owner) {
+        const saved = localStorage.getItem('admin_branch_view');
+        if (saved === 'all') start = null;
+        else if (saved) start = saved;
+      }
+      adminLoadedRef.current = true;
+      branchIdRef.current = start;
+      setAdminInfo({ isOwner: owner, branchId: me?.admin_branch_id || null, loaded: true });
+      setBranchId(start);
+    })();
+    return () => { cancelled = true; };
+  }, [user?.id]); // eslint-disable-line
+
+  const selectBranch = (id) => {
+    const next = id || null;
+    localStorage.setItem('admin_branch_view', next || 'all');
+    branchIdRef.current = next;
+    setBranchId(next);
+  };
+
   const handleLogoutClick = async () => {
     const currentEmail = user?.email?.toLowerCase();
     const isDedicatedAdmin = currentEmail === 'admin@50fakha.com';
@@ -66,11 +130,10 @@ export default function AdminDashboard() {
 
       // 2. Automatically close receiving orders and disable auto-accept
       try {
-        await supabase.from('app_settings').upsert({
-          id: 1,
-          accepting_orders: false,
-          updated_at: new Date().toISOString()
-        });
+        await supabase
+          .from('branches')
+          .update({ accepting_orders: false })
+          .eq('id', adminInfo.branchId || DONGOLA_ID);
         localStorage.setItem('auto_accept_orders', 'false');
       } catch (err) {
         console.error('Error disabling settings on logout:', err);
@@ -169,6 +232,15 @@ export default function AdminDashboard() {
     { prize: "💵 جائزة نقدية (150 ألف)", name: "" }
   ]);
   const [apkUrl, setApkUrl] = useState('');
+  // Branch address, location and delivery offer
+  const [branchState, setBranchState] = useState('');
+  const [branchCity, setBranchCity] = useState('');
+  const [branchAddress, setBranchAddress] = useState('');
+  const [branchMapsUrl, setBranchMapsUrl] = useState('');
+  const [branchLat, setBranchLat] = useState(null);
+  const [branchLng, setBranchLng] = useState(null);
+  const [deliveryOfferEnabled, setDeliveryOfferEnabled] = useState(false);
+  const [locating, setLocating] = useState(false);
 
   // Mobile Drawer Menu State
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -277,10 +349,12 @@ export default function AdminDashboard() {
   };
 
   const fetchProducts = async () => {
+    if (!adminLoadedRef.current || !branchIdRef.current) { setProducts([]); return; }
     try {
       const { data, error } = await supabase
         .from('products')
         .select('*')
+        .eq('branch_id', branchIdRef.current)
         .order('created_at', { ascending: false });
       if (error) throw error;
       setProducts(data || []);
@@ -520,11 +594,11 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchData();
-  }, [activeTab]);
+  }, [activeTab, branchId, adminInfo.loaded]); // eslint-disable-line
 
   useEffect(() => {
     if (activeTab === 'settings') fetchAppSettings();
-  }, [activeTab]);
+  }, [activeTab]); // eslint-disable-line
 
   // Reload the stats for the chosen period (only that period's orders are
   // fetched). Skipped on the first render: the effect above loads it then.
@@ -580,6 +654,7 @@ export default function AdminDashboard() {
   };
 
   const fetchData = async () => {
+    if (!adminLoadedRef.current) return;
     setLoading(true);
     setError('');
     try {
@@ -588,10 +663,10 @@ export default function AdminDashboard() {
         // 1000 rows per request, so the stats used to stop at 1000 orders.
         const since = statsPeriodStart(statsFilter);
         const statsOrders = await fetchAllPages(() => {
-          let query = supabase
+          let query = inBranch(supabase
             .from('orders')
             .select('id, total_amount, status, created_at')
-            .eq('admin_cleared', false)
+            .eq('admin_cleared', false))
             .order('created_at', { ascending: false })
             .order('id', { ascending: true });
           if (since) query = query.gte('created_at', since.toISOString());
@@ -603,20 +678,20 @@ export default function AdminDashboard() {
         // Auto-archive previous day completed/cancelled orders
         const todayStart = new Date();
         todayStart.setHours(0, 0, 0, 0);
-        await supabase
+        await inBranch(supabase
           .from('orders')
-          .update({ archived: true })
+          .update({ archived: true }))
           .lt('created_at', todayStart.toISOString())
           .eq('archived', false)
           .eq('admin_cleared', false)
           .in('status', ['تم التوصيل', 'ملغي']);
 
         // Fetch all non-archived, non-cleared orders in one query
-        const { data, error } = await supabase
+        const { data, error } = await inBranch(supabase
           .from('orders')
           .select('*, profiles:user_id(name, id)')
           .eq('archived', false)
-          .eq('admin_cleared', false)
+          .eq('admin_cleared', false))
           .order('created_at', { ascending: false });
         if (error) throw error;
 
@@ -632,13 +707,7 @@ export default function AdminDashboard() {
         setCancelledOrders(formatted.filter(o => o.status === 'ملغي'));
 
       } else if (activeTab === 'products') {
-        const { data, error } = await supabase
-          .from('products')
-          .select('*')
-          .order('created_at', { ascending: false });
-        
-        if (error) throw error;
-        setProducts(data || []);
+        await fetchProducts();
       }
     } catch (err) {
       console.error(err);
@@ -655,10 +724,12 @@ export default function AdminDashboard() {
   fetchDataRef.current = fetchData;
 
   const fetchCategories = async () => {
+    if (!adminLoadedRef.current || !branchIdRef.current) { setCategories([]); return; }
     try {
       const { data, error } = await supabase
         .from('categories')
         .select('*')
+        .eq('branch_id', branchIdRef.current)
         .order('name', { ascending: true });
       if (error) throw error;
       setCategories(data || []);
@@ -673,11 +744,11 @@ export default function AdminDashboard() {
     setArchiveVisible(ARCHIVE_STEP);
     try {
       // Every archived order, page by page (one request returns at most 1000)
-      const data = await fetchAllPages(() => supabase
+      const data = await fetchAllPages(() => inBranch(supabase
         .from('orders')
         .select('*, profiles:user_id(name, id)')
         .eq('archived', true)
-        .eq('admin_cleared', false)
+        .eq('admin_cleared', false))
         .order('created_at', { ascending: false })
         .order('id', { ascending: true }));
       const formatted = data.map(order => ({
@@ -693,19 +764,20 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
+    if (!adminInfo.loaded) return;
     fetchCategories();
     fetchAppSettings();
     fetchProducts();
-  }, []);
+  }, [adminInfo.loaded, branchId]); // eslint-disable-line
 
   const checkForNewOrders = async () => {
     if (!hasInitializedAlerts.current) return;
     try {
-      const { data, error } = await supabase
+      const { data, error } = await inBranch(supabase
         .from('orders')
         .select('*')
         .eq('admin_cleared', false)
-        .eq('status', 'قيد الانتظار')
+        .eq('status', 'قيد الانتظار'))
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -784,6 +856,8 @@ export default function AdminDashboard() {
           { event: 'INSERT', schema: 'public', table: 'orders' },
           (payload) => {
             const newOrder = payload.new;
+            // The owner looking at one branch hears that branch only
+            if (newOrder && branchIdRef.current && newOrder.branch_id !== branchIdRef.current) return;
             if (newOrder && !newOrder.admin_cleared && newOrder.status === 'قيد الانتظار') {
               if (!alertedOrderIds.current.has(newOrder.id)) {
                 alertedOrderIds.current.add(newOrder.id);
@@ -1001,14 +1075,14 @@ export default function AdminDashboard() {
     try {
       const { data, error } = await supabase
         .from('categories')
-        .insert({ name: newCategoryName.trim() })
+        .insert({ name: newCategoryName.trim(), branch_id: branchIdRef.current })
         .select()
         .single();
       if (error) throw error;
       setCategories(prev => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
       setNewCategoryName('');
     } catch (err) {
-      setError(err.message || 'خطأ أثناء إضافة القسم. تأكد من أن الاسم غير مكرر.');
+      setError(branchErrorMessage(err, 'خطأ أثناء إضافة القسم. تأكد من أن الاسم غير مكرر.'));
     }
   };
 
@@ -1259,7 +1333,7 @@ export default function AdminDashboard() {
         // Create product
         const { data, error } = await supabase
           .from('products')
-          .insert(formData)
+          .insert({ ...formData, branch_id: branchIdRef.current })
           .select()
           .single();
         
@@ -1347,92 +1421,113 @@ export default function AdminDashboard() {
   };
 
   // ===== SETTINGS HANDLERS =====
+  const formatDatetimeLocal = (isoStr) => {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  // Settings of the chosen branch (contact, bank, delivery, address,
+  // campaign, slider). The draw results are Dongola's, in app_settings.
   const fetchAppSettings = async () => {
+    if (!adminLoadedRef.current || !branchIdRef.current) return;
     try {
-      const { data } = await supabase.from('app_settings').select('*').eq('id', 1).maybeSingle();
+      const { data } = await supabase.from('branches').select('*').eq('id', branchIdRef.current).maybeSingle();
       if (data) {
         setWhatsappPhone(data.whatsapp_phone || '');
         setBankName(data.bank_name || '');
         setBankAccount(data.bank_account || '');
         setBankHolderName(data.bank_holder_name || '');
-        setDeliveryFee(data.delivery_fee !== undefined && data.delivery_fee !== null ? String(data.delivery_fee) : '15');
-        setAcceptingOrders(data.accepting_orders ?? true);
-        setApkUrl(data.apk_download_url || '');
+        setDeliveryFee(data.delivery_fee !== undefined && data.delivery_fee !== null ? String(data.delivery_fee) : '0');
+        setAcceptingOrders(!!data.accepting_orders);
+        setContactPhone(data.contact_phone || '');
+        setContactEmail(data.contact_email || '');
+        setSliderImages(Array.isArray(data.slider_images) ? data.slider_images : []);
+        setBranchState(data.state || '');
+        setBranchCity(data.city || '');
+        setBranchAddress(data.address || '');
+        setBranchMapsUrl(data.maps_url || '');
+        setBranchLat(data.lat ?? null);
+        setBranchLng(data.lng ?? null);
+        setDeliveryOfferEnabled(!!data.delivery_offer_enabled);
 
-        // Campaign fields mapping
-        setCampaignActive(data.campaign_active ?? false);
-        setCampaignTitle(data.campaign_title || 'مرور عام على الافتتاح!');
-        setCampaignMarqueeText(data.campaign_marquee_text || 'بمناسبة مرور عام على الافتتاح! خصم 15% وتوصيل مجاني لمدة 3 أيام');
-        setCampaignDiscountPercentage(data.campaign_discount_percentage !== undefined && data.campaign_discount_percentage !== null ? data.campaign_discount_percentage : 15);
-        setCampaignFreeDelivery(data.campaign_free_delivery ?? true);
-
-        const formatDatetimeLocal = (isoStr) => {
-          if (!isoStr) return '';
-          const d = new Date(isoStr);
-          const pad = (n) => String(n).padStart(2, '0');
-          return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-        };
+        setCampaignActive(!!data.campaign_active);
+        setCampaignTitle(data.campaign_title || '');
+        setCampaignMarqueeText(data.campaign_marquee_text || '');
+        setCampaignDiscountPercentage(data.campaign_discount_percentage ?? 0);
+        setCampaignFreeDelivery(!!data.campaign_free_delivery);
         setCampaignStartDate(formatDatetimeLocal(data.campaign_start_date));
         setCampaignEndDate(formatDatetimeLocal(data.campaign_end_date));
       }
 
-      const { data: contactData } = await supabase.from('app_settings').select('*').eq('id', 2).maybeSingle();
-      if (contactData) {
-        setContactPhone(contactData.whatsapp_phone || '');
-        setContactEmail(contactData.bank_name || '');
-        
-        // Load slider images from id = 2's bank_account field
-        if (contactData.bank_account) {
-          try {
-            const parsed = JSON.parse(contactData.bank_account);
-            if (Array.isArray(parsed)) {
-              setSliderImages(parsed);
-            } else {
-              setSliderImages([]);
+      if (branchIdRef.current === DONGOLA_ID) {
+        const { data: settings } = await supabase.from('app_settings').select('apk_download_url').eq('id', 1).maybeSingle();
+        setApkUrl(settings?.apk_download_url || '');
+        // جلب إعدادات السحب من السجل رقم 4
+        const { data: drawData } = await supabase.from('app_settings').select('*').eq('id', 4).maybeSingle();
+        if (drawData) {
+          setDrawActive(drawData.accepting_orders ?? false);
+          setDrawTitle(drawData.campaign_title || '🎉 نتائج السحب لاحتفالية 50 فاكهة!');
+          setDrawSubtitle(drawData.campaign_marquee_text || 'ألف مبروك لكل فائز معنا في سحب أمس، وشكراً لكل من شاركنا. إليكم قائمة الفائزين:');
+          if (drawData.bank_account) {
+            try {
+              setDrawWinners(JSON.parse(drawData.bank_account) || []);
+            } catch (e) {
+              console.warn('Failed to parse draw winners:', e);
             }
-          } catch (e) {
-            setSliderImages([]);
-          }
-        } else {
-          setSliderImages([]);
-        }
-      }
-
-      // جلب إعدادات السحب من السجل رقم 4
-      const { data: drawData } = await supabase.from('app_settings').select('*').eq('id', 4).maybeSingle();
-      if (drawData) {
-        setDrawActive(drawData.accepting_orders ?? false);
-        setDrawTitle(drawData.campaign_title || '🎉 نتائج السحب لاحتفالية 50 فاكهة!');
-        setDrawSubtitle(drawData.campaign_marquee_text || 'ألف مبروك لكل فائز معنا في سحب أمس، وشكراً لكل من شاركنا. إليكم قائمة الفائزين:');
-        if (drawData.bank_account) {
-          try {
-            setDrawWinners(JSON.parse(drawData.bank_account) || []);
-          } catch (e) {
-            console.warn('Failed to parse draw winners:', e);
           }
         }
       }
     } catch (err) { console.error('Settings fetch error:', err); }
   };
 
+  const updateCurrentBranch = async (changes) => {
+    const { error } = await supabase.from('branches').update(changes).eq('id', branchIdRef.current);
+    if (error) throw error;
+    setBranches(prev => prev.map(b => (b.id === branchIdRef.current ? { ...b, ...changes } : b)));
+  };
+
   const handleToggleAcceptingOrders = async () => {
+    if (!branchIdRef.current) return;
     const nextVal = !acceptingOrders;
     setAcceptingOrders(nextVal);
     setSettingsError('');
     setSettingsSuccess('');
     try {
-      const { error } = await supabase.from('app_settings').upsert({
-        id: 1,
-        accepting_orders: nextVal,
-        updated_at: new Date().toISOString()
-      });
-      if (error) throw error;
+      await updateCurrentBranch({ accepting_orders: nextVal });
       setSettingsSuccess(nextVal ? 'تم تفعيل استقبال الطلبات بنجاح 🟢' : 'تم إيقاف استقبال الطلبات بنجاح 🔴');
     } catch (err) {
       console.error('Error toggling accepting orders:', err);
-      setSettingsError('حدث خطأ أثناء تعديل حالة استقبال الطلبات');
+      setSettingsError(branchErrorMessage(err, 'حدث خطأ أثناء تعديل حالة استقبال الطلبات'));
       setAcceptingOrders(!nextVal); // Rollback
     }
+  };
+
+  // The branch's place on the map, from this device's location (the admin
+  // stands in the shop). Customers use it to find the nearest branch.
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      setSettingsError('الجهاز ده ما بيدعم تحديد الموقع');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setBranchLat(lat);
+        setBranchLng(lng);
+        if (!branchMapsUrl) setBranchMapsUrl(`https://maps.google.com/?q=${lat},${lng}`);
+        setLocating(false);
+        setSettingsSuccess('تم تحديد موقع الفرع 📍 اضغط حفظ الإعدادات');
+      },
+      () => {
+        setLocating(false);
+        setSettingsError('تعذر تحديد الموقع. اسمح للتطبيق بالوصول للموقع وشغّل الـ GPS، وحاول تاني');
+      },
+      { enableHighAccuracy: true, timeout: 15000 }
+    );
   };
 
   const handleUpdateEmail = async (e) => {
@@ -1465,29 +1560,24 @@ export default function AdminDashboard() {
     e.preventDefault();
     setSettingsLoading(true); setSettingsError(''); setSettingsSuccess('');
     try {
-      const { error } = await supabase.from('app_settings').upsert({
-        id: 1,
-        whatsapp_phone: whatsappPhone,
-        bank_name: bankName,
-        bank_account: bankAccount,
-        bank_holder_name: bankHolderName,
-        delivery_fee: Number(deliveryFee) || 0,
-        accepting_orders: acceptingOrders,
-        apk_download_url: apkUrl,
-        updated_at: new Date().toISOString()
+      await updateCurrentBranch({
+        whatsapp_phone: whatsappPhone.trim(),
+        bank_name: bankName.trim(),
+        bank_account: bankAccount.trim(),
+        bank_holder_name: bankHolderName.trim(),
+        delivery_fee: Math.max(0, Math.round(Number(toEnglishDigits(String(deliveryFee))) || 0)),
+        delivery_offer_enabled: deliveryOfferEnabled,
+        contact_phone: contactPhone.trim(),
+        contact_email: contactEmail.trim(),
+        state: branchState.trim(),
+        city: branchCity.trim(),
+        address: branchAddress.trim(),
+        maps_url: branchMapsUrl.trim(),
+        lat: branchLat,
+        lng: branchLng
       });
-      if (error) throw error;
-
-      const { error: contactErr } = await supabase.from('app_settings').upsert({
-        id: 2,
-        whatsapp_phone: contactPhone,
-        bank_name: contactEmail,
-        updated_at: new Date().toISOString()
-      });
-      if (contactErr) throw contactErr;
-
-      setSettingsSuccess('تم حفظ الإعدادات ومعلومات التواصل بنجاح ✅');
-    } catch (err) { setSettingsError(err.message || 'خطأ أثناء حفظ الإعدادات'); }
+      setSettingsSuccess('تم حفظ إعدادات الفرع ومعلومات التواصل بنجاح ✅');
+    } catch (err) { setSettingsError(branchErrorMessage(err, 'خطأ أثناء حفظ الإعدادات')); }
     finally { setSettingsLoading(false); }
   };
 
@@ -1495,21 +1585,18 @@ export default function AdminDashboard() {
     e.preventDefault();
     setSettingsLoading(true); setSettingsError(''); setSettingsSuccess('');
     try {
-      const { error } = await supabase.from('app_settings').upsert({
-        id: 1,
+      await updateCurrentBranch({
         campaign_active: campaignActive,
         campaign_title: campaignTitle,
         campaign_marquee_text: campaignMarqueeText,
-        campaign_discount_percentage: Number(campaignDiscountPercentage) || 0,
+        campaign_discount_percentage: Math.min(100, Math.max(0, Math.round(Number(campaignDiscountPercentage) || 0))),
         campaign_free_delivery: campaignFreeDelivery,
         campaign_start_date: campaignStartDate ? new Date(campaignStartDate).toISOString() : null,
-        campaign_end_date: campaignEndDate ? new Date(campaignEndDate).toISOString() : null,
-        updated_at: new Date().toISOString()
+        campaign_end_date: campaignEndDate ? new Date(campaignEndDate).toISOString() : null
       });
-      if (error) throw error;
       setSettingsSuccess('تم حفظ إعدادات حملة العروض بنجاح! 🚀');
     } catch (err) {
-      setSettingsError(err.message || 'خطأ أثناء حفظ إعدادات الحملة');
+      setSettingsError(branchErrorMessage(err, 'خطأ أثناء حفظ إعدادات الحملة'));
     } finally {
       setSettingsLoading(false);
     }
@@ -1543,12 +1630,7 @@ export default function AdminDashboard() {
     setSettingsError('');
     setSettingsSuccess('');
     try {
-      const { error } = await supabase.from('app_settings').update({
-        bank_account: JSON.stringify(sliderImages),
-        updated_at: new Date().toISOString()
-      }).eq('id', 2);
-      
-      if (error) throw error;
+      await updateCurrentBranch({ slider_images: sliderImages.filter(Boolean) });
       setSettingsSuccess('تم حفظ صور السلايدر بنجاح 🖼️✨');
     } catch (err) {
       console.error('Error saving slider settings:', err);
@@ -1616,10 +1698,10 @@ export default function AdminDashboard() {
     setSettingsLoading(true); setSettingsError(''); setSettingsSuccess('');
     try {
       // 1. Check if there are active (uncompleted and not cancelled) orders
-      const { data: activeOrdersList, error: checkErr } = await supabase
+      const { data: activeOrdersList, error: checkErr } = await inBranch(supabase
         .from('orders')
         .select('id, status')
-        .eq('admin_cleared', false)
+        .eq('admin_cleared', false))
         .neq('status', 'تم التوصيل')
         .neq('status', 'ملغي');
       
@@ -1638,10 +1720,10 @@ export default function AdminDashboard() {
       if (!c2) { setSettingsLoading(false); return; }
 
       // 3. Clear orders
-      const { error } = await supabase
+      const { error } = await inBranch(supabase
         .from('orders')
         .update({ admin_cleared: true })
-        .eq('admin_cleared', false);
+        .eq('admin_cleared', false));
       if (error) throw error;
       
       setSettingsSuccess('تم تصفير لوحة التحكم والتقارير بنجاح ✅');
@@ -1679,12 +1761,29 @@ export default function AdminDashboard() {
               <p className="text-slate-400 text-xs mt-0.5" style={{ fontFamily: "'Cairo', sans-serif" }}>
                 إدارة المتجر | المدير: <span className="text-emerald-400 font-bold">{user?.name || 'أدمن'}</span>
               </p>
+              {adminInfo.loaded && (isOwner ? (
+                <select
+                  value={branchId || ''}
+                  onChange={(e) => selectBranch(e.target.value)}
+                  className="mt-1.5 bg-slate-800 text-white border border-slate-600 rounded-lg text-xs font-bold px-2 py-1.5"
+                  style={{ fontFamily: "'Cairo', sans-serif" }}
+                >
+                  <option value="">🏬 كل الفروع</option>
+                  {branches.map(b => (
+                    <option key={b.id} value={b.id}>📍 فرع {b.name}{b.active ? '' : ' (موقوف)'}</option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-amber-300 text-xs font-bold mt-0.5" style={{ fontFamily: "'Cairo', sans-serif" }}>
+                  📍 فرع {currentBranch?.name || ''}
+                </p>
+              ))}
             </div>
           </div>
           
           <div className="w-full md:w-auto grid grid-cols-2 sm:flex sm:flex-row gap-2.5">
             {/* Toggle accepting orders button */}
-            <button
+            {branchId && <button
               onClick={handleToggleAcceptingOrders}
               className={`text-xs font-black px-3.5 py-3 rounded-2xl shadow transition duration-200 active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer border ${
                 acceptingOrders
@@ -1694,7 +1793,7 @@ export default function AdminDashboard() {
               style={{ fontFamily: "'Cairo', sans-serif" }}
             >
               <span>{acceptingOrders ? '🟢 استقبال الطلبات' : '🔴 استقبال الطلبات'}</span>
-            </button>
+            </button>}
 
             {/* Auto Accept toggle button */}
             <button
@@ -1882,8 +1981,38 @@ export default function AdminDashboard() {
                   <span className="font-extrabold text-sm">حملة العروض (مرور عام)</span>
                 </button>
 
-                {/* 6. Draw Card */}
+                {/* Owner: branches */}
+                {isOwner && (
+                  <button
+                    onClick={() => { setActiveTab('branches'); setMobileMenuOpen(false); }}
+                    className={`w-full text-right p-4 rounded-2xl font-bold text-sm transition duration-200 flex items-center justify-between gap-3 border cursor-pointer shadow-xs hover:shadow-sm ${
+                      activeTab === 'branches'
+                        ? 'bg-white border-emerald-500 text-emerald-700 shadow-sm ring-2 ring-emerald-50'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-350'
+                    }`}
+                    style={{ fontFamily: "'Cairo', sans-serif" }}
+                  >
+                    <span className="text-lg">🏬</span>
+                    <span className="font-extrabold text-sm">الفروع والأدمن</span>
+                  </button>
+                )}
+
+                {/* Change log */}
                 <button
+                  onClick={() => { setActiveTab('log'); setMobileMenuOpen(false); }}
+                  className={`w-full text-right p-4 rounded-2xl font-bold text-sm transition duration-200 flex items-center justify-between gap-3 border cursor-pointer shadow-xs hover:shadow-sm ${
+                    activeTab === 'log'
+                      ? 'bg-white border-emerald-500 text-emerald-700 shadow-sm ring-2 ring-emerald-50'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-350'
+                  }`}
+                  style={{ fontFamily: "'Cairo', sans-serif" }}
+                >
+                  <span className="text-lg">📝</span>
+                  <span className="font-extrabold text-sm">سجل التعديلات</span>
+                </button>
+
+                {/* 6. Draw Card */}
+                {branchId === DONGOLA_ID && <button
                   onClick={() => { setActiveTab('draw'); setMobileMenuOpen(false); }}
                   className={`w-full text-right p-4 rounded-2xl font-bold text-sm transition duration-200 flex items-center justify-between gap-3 border cursor-pointer shadow-xs hover:shadow-sm ${
                     activeTab === 'draw' 
@@ -1894,7 +2023,7 @@ export default function AdminDashboard() {
                 >
                   <span className="text-lg">🏆</span>
                   <span className="font-extrabold text-sm">إعلان وجوائز السحب</span>
-                </button>
+                </button>}
               </div>
             </div>
 
@@ -1982,16 +2111,40 @@ export default function AdminDashboard() {
           >
             📢 حملة العروض (مرور عام)
           </button>
+          {branchId === DONGOLA_ID && (
+            <button
+              onClick={() => setActiveTab('draw')}
+              className={`py-4 px-3 font-extrabold text-sm border-b-4 transition-all duration-200 ${
+                activeTab === 'draw'
+                  ? 'border-amber-600 text-amber-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              🏆 إعلان وجوائز السحب
+            </button>
+          )}
           <button
-            onClick={() => setActiveTab('draw')}
+            onClick={() => setActiveTab('log')}
             className={`py-4 px-3 font-extrabold text-sm border-b-4 transition-all duration-200 ${
-              activeTab === 'draw'
-                ? 'border-amber-600 text-amber-700'
+              activeTab === 'log'
+                ? 'border-slate-700 text-slate-800'
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            🏆 إعلان وجوائز السحب
+            📝 سجل التعديلات
           </button>
+          {isOwner && (
+            <button
+              onClick={() => setActiveTab('branches')}
+              className={`py-4 px-3 font-extrabold text-sm border-b-4 transition-all duration-200 ${
+                activeTab === 'branches'
+                  ? 'border-emerald-700 text-emerald-800'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              🏬 الفروع والأدمن
+            </button>
+          )}
         </div>
       </div>
 
@@ -2020,6 +2173,38 @@ export default function AdminDashboard() {
           </div>
         ) : (
           <>
+            {['products', 'settings', 'campaign', 'draw'].includes(activeTab) && !branchId && (
+              <div className="bg-white p-10 rounded-2xl border border-slate-100 shadow-sm text-center space-y-3">
+                <span className="text-4xl block">📍</span>
+                <p className="font-bold text-slate-700">اختار فرع من القائمة الفوق عشان تعدّل المنيو والإعدادات بتاعتو</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {branches.map(b => (
+                    <button key={b.id} onClick={() => selectBranch(b.id)} className="bg-slate-800 text-white text-sm font-bold px-4 py-2 rounded-xl">
+                      فرع {b.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'draw' && branchId && branchId !== DONGOLA_ID && (
+              <div className="bg-white p-10 rounded-2xl border border-slate-100 shadow-sm text-center text-slate-600 font-bold">
+                إعلان السحب خاص بفرع دنقلا
+              </div>
+            )}
+
+            {activeTab === 'branches' && isOwner && (
+              <BranchesPanel
+                branches={branches}
+                onBranchesChanged={loadBranches}
+                onEnterBranch={(id) => { selectBranch(id); setActiveTab('orders'); }}
+              />
+            )}
+
+            {activeTab === 'log' && (
+              <AuditLogPanel branchId={branchId} branches={branches} />
+            )}
+
             {/* TAB 1: OVERVIEW / STATS */}
             {activeTab === 'stats' && (
               <div className="space-y-6">
@@ -2157,6 +2342,11 @@ export default function AdminDashboard() {
                           <span className="font-mono font-black text-slate-800 text-base group-hover:text-emerald-700 transition-colors">
                             #{order.order_number || order.id?.slice(0, 8)}
                           </span>
+                          {!branchId && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-white">
+                              {branches.find(b => b.id === order.branch_id)?.name || ''}
+                            </span>
+                          )}
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusStyle}`}>
                             {order.status}
                           </span>
@@ -2402,7 +2592,7 @@ export default function AdminDashboard() {
 
 
             {/* TAB 3: PRODUCT & CATEGORIES MANAGEMENT */}
-            {activeTab === 'products' && (() => {
+            {activeTab === 'products' && branchId && (() => {
               const filteredProducts = selectedCategoryFilter === 'all'
                 ? products
                 : products.filter(p => p.category === selectedCategoryFilter);
@@ -2435,6 +2625,13 @@ export default function AdminDashboard() {
                         <span>➕</span>
                       </button>
                     </div>
+
+                    <BulkPriceTool
+                      branchId={branchId}
+                      branchName={currentBranch?.name || ''}
+                      categories={categories}
+                      onDone={fetchProducts}
+                    />
 
                     <div className="space-y-4">
                       {filteredProducts.length === 0 ? (
@@ -2655,7 +2852,7 @@ export default function AdminDashboard() {
             })()}
 
             {/* TAB 4: SETTINGS & SECURITY */}
-            {activeTab === 'settings' && (
+            {activeTab === 'settings' && branchId && (
               <div className="space-y-6">
                 <div className="flex items-center gap-3 mb-2">
                   <span className="text-3xl">⚙️</span>
@@ -2811,7 +3008,7 @@ export default function AdminDashboard() {
                     {/* Contact & Bank Settings */}
                     <form onSubmit={handleSaveAppSettings} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
                       <h3 className="text-lg font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
-                        <span>📱</span> إعدادات التواصل والبنك
+                        <span>📱</span> إعدادات فرع {currentBranch?.name || ''}: التواصل والبنك والعنوان
                       </h3>
 
                       {/* WhatsApp */}
@@ -2894,6 +3091,71 @@ export default function AdminDashboard() {
                       </div>
 
 
+                      {/* Branch address and location */}
+                      <div className="space-y-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <label className="block text-sm font-bold text-slate-700">📍 عنوان الفرع</label>
+                        <p className="text-xs text-slate-400">بيظهر أسفل التطبيق وفي الفاتورة ورسالة الواتساب</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={branchState}
+                            onChange={e => setBranchState(e.target.value)}
+                            placeholder="الولاية، مثال: الولاية الشمالية"
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none text-right bg-white text-sm"
+                          />
+                          <input
+                            type="text"
+                            value={branchCity}
+                            onChange={e => setBranchCity(e.target.value)}
+                            placeholder="المدينة، مثال: دنقلا"
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none text-right bg-white text-sm"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={branchAddress}
+                          onChange={e => setBranchAddress(e.target.value)}
+                          placeholder="عنوان تفصيلي، مثال: السوق الكبير جنب البنك"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none text-right bg-white text-sm"
+                        />
+                        <input
+                          type="url"
+                          value={branchMapsUrl}
+                          onChange={e => setBranchMapsUrl(e.target.value)}
+                          placeholder="رابط خرائط قوقل للفرع"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none text-left bg-white text-sm"
+                          dir="ltr"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleUseMyLocation}
+                            disabled={locating}
+                            className="bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold px-3 py-2 rounded-lg"
+                          >
+                            {locating ? 'جاري تحديد الموقع...' : '📍 حدد موقع الفرع من مكانك الحالي'}
+                          </button>
+                          <span className="text-xs text-slate-500" dir="ltr">
+                            {branchLat != null && branchLng != null ? `${branchLat}, ${branchLng}` : 'الموقع لسه ما اتحدد'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400">اضغط الزرار وإنت جوه الفرع، عشان التطبيق يقترح أقرب فرع للعملاء.</p>
+                      </div>
+
+                      {/* Delivery offer */}
+                      <label className="flex items-start gap-3 bg-emerald-50 p-3 rounded-xl border border-emerald-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={deliveryOfferEnabled}
+                          onChange={e => setDeliveryOfferEnabled(e.target.checked)}
+                          className="mt-1 w-4 h-4"
+                        />
+                        <span>
+                          <span className="block text-sm font-bold text-emerald-800">🎁 عرض التوصيل</span>
+                          <span className="block text-xs text-emerald-700">أول طلب للعميل توصيل مجاني، والتاني بنص السعر. العرض مرة واحدة للعميل في كل الفروع.</span>
+                        </span>
+                      </label>
+
                       {/* Delivery Fee */}
                       <div className="space-y-1 bg-amber-50 p-3 rounded-xl border border-amber-200">
                         <label className="block text-sm font-bold text-amber-800">🚚 سعر التوصيل (ج.س)</label>
@@ -2943,7 +3205,7 @@ export default function AdminDashboard() {
             )}
 
             {/* TAB 5: PROMOTIONAL CAMPAIGN */}
-            {activeTab === 'campaign' && (
+            {activeTab === 'campaign' && branchId && (
               <div className="space-y-6">
                 <div className="flex items-center gap-3 mb-2">
                   <span className="text-3xl">📢</span>
@@ -3095,7 +3357,7 @@ export default function AdminDashboard() {
             )}
 
             {/* TAB 6: DRAW RESULTS SETTINGS */}
-            {activeTab === 'draw' && (
+            {activeTab === 'draw' && branchId === DONGOLA_ID && (
               <div className="space-y-6">
                 <div className="flex items-center gap-3 mb-2">
                   <span className="text-3xl">🏆</span>

@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
     // Read the order from the database instead of trusting the request body
     const { data: order, error: orderErr } = await supabase
       .from("orders")
-      .select("id, order_number, total_amount, phone, shipping_address, items, created_at")
+      .select("id, order_number, total_amount, phone, shipping_address, items, created_at, branch_id")
       .eq("id", orderId)
       .maybeSingle();
 
@@ -131,12 +131,17 @@ Deno.serve(async (req: Request) => {
       return Response.json({ error: "Could not record the notification" }, { status: 500 });
     }
 
-    // Fetch admin FCM tokens
-    const { data: admins, error: adminErr } = await supabase
+    // Tokens of the order's branch admins and the owner (orders made before
+    // branches existed have no branch: everyone is told)
+    let adminQuery = supabase
       .from("profiles")
       .select("fcm_token")
       .eq("is_admin", true)
       .not("fcm_token", "is", null);
+    if (typeof order.branch_id === "string" && /^[0-9a-f-]{36}$/i.test(order.branch_id)) {
+      adminQuery = adminQuery.or(`is_owner.eq.true,admin_branch_id.eq.${order.branch_id}`);
+    }
+    const { data: admins, error: adminErr } = await adminQuery;
 
     if (adminErr) {
       console.error("Could not read admin tokens:", adminErr.message);
