@@ -240,7 +240,7 @@ function AppContent() {
   if (isAdminOnly) {
     return (
       <div className="min-h-screen flex flex-col" style={{ background: '#EFE3CF' }}>
-        <UpdateBanner />
+        {!IS_STORE_BUILD && <UpdateBanner />}
         <div className="flex-grow flex flex-col">
           <Routes>
             <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
@@ -255,7 +255,7 @@ function AppContent() {
   return (
     <div className="min-h-screen flex flex-col" style={{ background: '#EFE3CF' }}>
       {/* New Android app version available — app only */}
-      <UpdateBanner />
+      {!IS_STORE_BUILD && <UpdateBanner />}
       {/* Navbar — visible on all screens */}
       <Navbar />
       <FirstBranchChoice />
