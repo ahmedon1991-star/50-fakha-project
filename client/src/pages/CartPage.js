@@ -296,6 +296,36 @@ export default function CartPage() {
   const actualDeliveryFee = (isCampaignActive && campaign.campaign_free_delivery) ? 0 : deliveryFee;
   const grandTotal = finalSubtotal + actualDeliveryFee;
 
+  // The server's price for this cart, offers and gifts included: the same
+  // calculation the order gets. The local numbers above are only a fallback.
+  const [quote, setQuote] = useState(null);
+  const quoteItems = JSON.stringify(cartItems.map(i => [i.productId || i.id, i.name, i.quantity, i.selectedSize || null]));
+  useEffect(() => {
+    if (!branchId || cartItems.length === 0) { setQuote(null); return undefined; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const { data, error: quoteError } = await supabase.rpc('quote_order', {
+        p_items: cartItems.map(i => ({
+          product_id: String(i.productId || i.id || ''),
+          name: i.name,
+          quantity: i.quantity,
+          selectedSize: i.selectedSize || null
+        })),
+        p_branch: branchId
+      });
+      if (!cancelled) setQuote(quoteError ? null : data);
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [quoteItems, branchId, user?.id]); // eslint-disable-line
+
+  const shownSubtotal = quote ? Number(quote.subtotal) : totalAmount;
+  const shownDiscount = quote ? Number(quote.discount) : campaignDiscount;
+  const shownFee = quote ? Number(quote.delivery_fee) : actualDeliveryFee;
+  const shownTotal = quote ? Number(quote.total) : grandTotal;
+  const appliedOffers = quote && Array.isArray(quote.offers) ? quote.offers : [];
+  const giftLines = quote && Array.isArray(quote.items) ? quote.items.filter(i => i.gift) : [];
+  const totalSaving = appliedOffers.reduce((sum, o) => sum + (Number(o.saving) || 0), 0);
+
   const handleCheckout = async (e) => {
     e.preventDefault();
     if (!user) {
@@ -371,7 +401,7 @@ export default function CartPage() {
           quantity: item.quantity,
           selectedSize: item.selectedSize || null
         })),
-        total_amount: grandTotal,
+        total_amount: shownTotal,
         shipping_address: address,
         phone: cleanPhone,
         status: 'قيد الانتظار',
@@ -402,10 +432,10 @@ export default function CartPage() {
       const insertedId = insertedData?.id;
       const savedOrderNumber = insertedData?.order_number || orderNumber;
       const savedItems = Array.isArray(insertedData?.items) ? insertedData.items : orderPayload.items;
-      const savedTotal = insertedData?.total_amount ?? grandTotal;
-      const savedSubtotal = insertedData?.subtotal ?? totalAmount;
-      const savedDiscount = insertedData?.discount_amount ?? campaignDiscount;
-      const savedDeliveryFee = insertedData?.delivery_fee ?? actualDeliveryFee;
+      const savedTotal = insertedData?.total_amount ?? shownTotal;
+      const savedSubtotal = insertedData?.subtotal ?? shownSubtotal;
+      const savedDiscount = insertedData?.discount_amount ?? shownDiscount;
+      const savedDeliveryFee = insertedData?.delivery_fee ?? shownFee;
       setInsertedOrderId(insertedId);
       setOrderStatus('قيد الانتظار');
       setWhatsappSent(false);
@@ -430,6 +460,7 @@ export default function CartPage() {
         bankName,
         bankAccount,
         bankHolderName,
+        offers: Array.isArray(insertedData?.offers_applied) ? insertedData.offers_applied : [],
         branchName: branch?.name || '',
         branchAddress: branchAddressLine(branch),
         location: deliveryLocation
@@ -450,8 +481,9 @@ export default function CartPage() {
     if (!whatsappPhone) return;
 
     const divider = '━━━━━━━━━━━━━━━━━━━━';
-    const formattedItems = details.items.map(item => 
-      `• *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''}\n` +
+    const formattedItems = details.items.map(item => item.gift
+      ? `🎁 *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''} × ${item.quantity} — *هدية*`
+      : `• *${item.name}* ${item.selectedSize ? `(_${item.selectedSize}_)` : ''}\n` +
       `  الكمية: *${item.quantity}* ✖️ ${formatMoney(item.price)} ج.س = *${formatMoney(item.price * item.quantity)} ج.س*`
     ).join('\n\n');
 
@@ -478,6 +510,7 @@ export default function CartPage() {
       `📊 *تفاصيل الحساب:*\n` +
       `▫️ المجموع الفرعي: ${formatMoney(details.totalAmount)} ج.س\n` +
       (details.discount > 0 ? `▫️ خصم العرض: -${formatMoney(details.discount)} ج.س\n` : '') +
+      (details.offers?.length ? `🎁 العروض: ${details.offers.map(o => o.title).join('، ')}\n` : '') +
       `▫️ تكلفة التوصيل: ${formatMoney(details.deliveryFee)} ج.س\n` +
       `💰 *الإجمالي الكلي:* *${formatMoney(details.grandTotal)} ج.س*\n` +
       `${divider}\n` +
@@ -672,12 +705,12 @@ export default function CartPage() {
       ctx.fillStyle = '#6B5C4F';
       ctx.font = '14px Cairo, Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`(${item.quantity}x)  ${formatMoney(item.price)} ج.س`, 170, startY + 15);
+      ctx.fillText(item.gift ? `(${item.quantity}x)  🎁 هدية` : `(${item.quantity}x)  ${formatMoney(item.price)} ج.س`, 170, startY + 15);
       
       ctx.fillStyle = '#1B130D';
       ctx.font = 'bold 15px Courier New, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`${formatMoney(item.price * item.quantity)} ج.س`, 35, startY + 15);
+      ctx.fillText(item.gift ? '0 ج.س' : `${formatMoney(item.price * item.quantity)} ج.س`, 35, startY + 15);
       
       startY += itemHeight;
     });
@@ -883,8 +916,8 @@ export default function CartPage() {
             <div className="border-t pt-3 space-y-2">
               {lastOrderDetails.items.map((it, idx) => (
                 <div key={idx} className="flex justify-between text-xs sm:text-sm text-slate-700">
-                  <span>{it.quantity}x {it.name} {it.selectedSize ? `(${it.selectedSize})` : ''}</span>
-                  <span className="font-semibold">{formatMoney(it.price * it.quantity)} ج.س</span>
+                  <span>{it.gift ? '🎁 ' : ''}{it.quantity}x {it.name} {it.selectedSize ? `(${it.selectedSize})` : ''}</span>
+                  <span className="font-semibold">{it.gift ? 'هدية' : `${formatMoney(it.price * it.quantity)} ج.س`}</span>
                 </div>
               ))}
             </div>
@@ -1060,6 +1093,12 @@ export default function CartPage() {
                 </div>
               </div>
             ))}
+            {giftLines.map((g, idx) => (
+              <div key={`gift-${idx}`} className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                <span className="font-bold text-emerald-900 text-sm">🎁 {g.name}{g.selectedSize ? ` (${g.selectedSize})` : ''} × {g.quantity}</span>
+                <span className="text-xs font-black text-white bg-emerald-600 rounded-full px-3 py-1">هدية</span>
+              </div>
+            ))}
           </div>
 
           {/* Checkout & Summary Sidebar */}
@@ -1069,18 +1108,21 @@ export default function CartPage() {
               <h2 className="text-xl font-bold text-[#1B130D] border-b border-[#F0E1CC] pb-3">تفاصيل الحساب</h2>
               <div className="flex justify-between text-[#6B5C4F]">
                 <span>المجموع الفرعي:</span>
-                <span className="font-semibold">{formatMoney(totalAmount)} ج.س</span>
+                <span className="font-semibold">{formatMoney(shownSubtotal)} ج.س</span>
               </div>
-              {isCampaignActive && campaignDiscount > 0 && (
-                <div className="flex justify-between text-rose-700 font-bold">
-                  <span>خصم العرض ({campaign.campaign_discount_percentage}%):</span>
-                  <span className="font-semibold">-{formatMoney(campaignDiscount)} ج.س</span>
+              {shownDiscount > 0 && (
+                <div className="flex justify-between text-rose-700 font-bold gap-2">
+                  <span className="min-w-0">خصم العروض{appliedOffers.length ? ` (${appliedOffers.map(o => o.title).join('، ')})` : ''}:</span>
+                  <span className="font-semibold shrink-0">-{formatMoney(shownDiscount)} ج.س</span>
                 </div>
+              )}
+              {shownDiscount === 0 && appliedOffers.length > 0 && (
+                <div className="text-emerald-700 font-bold text-sm">🎁 {appliedOffers.map(o => o.title).join('، ')}</div>
               )}
               <div className="flex justify-between items-center text-[#6B5C4F]">
                 <span className="flex items-center gap-1.5">
                   تكلفة التوصيل:
-                  {isCampaignActive && campaign.campaign_free_delivery ? (
+                  {(quote ? appliedOffers.some(o => o.id === 'campaign') && campaign?.campaign_free_delivery : (isCampaignActive && campaign.campaign_free_delivery)) ? (
                     <span className="bg-emerald-500 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
                       🆓 عرض التوصيل المجاني!
                     </span>
@@ -1100,31 +1142,25 @@ export default function CartPage() {
                   )}
                 </span>
                 <span className="font-semibold flex items-center gap-1">
-                  {(isCampaignActive && campaign.campaign_free_delivery) ? (
-                    <>
-                      <span className="text-[#9C7A5A] line-through text-xs font-normal">
-                        {formatMoney(baseDeliveryFee)} ج.س
-                      </span>
-                      <span className="text-emerald-600 font-bold">0 ج.س</span>
-                    </>
-                  ) : (
-                    <>
-                      {(userOrderCount === 0 || userOrderCount === 1) && (
-                        <span className="text-[#9C7A5A] line-through text-xs font-normal">
-                          {formatMoney(baseDeliveryFee)} ج.س
-                        </span>
-                      )}
-                      <span className={userOrderCount === 0 ? "text-emerald-600 font-bold" : ""}>
-                        {formatMoney(deliveryFee)} ج.س
-                      </span>
-                    </>
+                  {shownFee < baseDeliveryFee && (
+                    <span className="text-[#9C7A5A] line-through text-xs font-normal">
+                      {formatMoney(baseDeliveryFee)} ج.س
+                    </span>
                   )}
+                  <span className={shownFee === 0 ? "text-emerald-600 font-bold" : ""}>
+                    {formatMoney(shownFee)} ج.س
+                  </span>
                 </span>
               </div>
               <div className="flex justify-between text-[#1B130D] font-extrabold text-lg border-t border-[#F0E1CC] pt-3">
                 <span>الإجمالي الكلي:</span>
-                <span className="text-[#C95A06]">{formatMoney(grandTotal)} ج.س</span>
+                <span className="text-[#C95A06]">{formatMoney(shownTotal)} ج.س</span>
               </div>
+              {totalSaving > 0 && (
+                <div className="bg-emerald-600 text-white text-center font-black rounded-xl py-2 text-sm">
+                  🎉 وفّرت {formatMoney(totalSaving)} ج.س
+                </div>
+              )}
             </div>
 
             {/* Checkout Form */}
