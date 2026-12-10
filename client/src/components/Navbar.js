@@ -14,7 +14,7 @@ export default function Navbar() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showContactModal, setShowContactModal] = useState(false);
-  const [contactInfo, setContactInfo] = useState({ phone: '', email: '' });
+  const [contactInfo, setContactInfo] = useState({ phone: '', email: '', whatsapp: '' });
   const [statusNotification, setStatusNotification] = useState(null);
   const [showMoreOpen, setShowMoreOpen] = useState(false);
   const orderStatusCache = useRef({});
@@ -164,9 +164,14 @@ export default function Navbar() {
   }, [statusNotification]);
 
   useEffect(() => {
-    // Contact details belong to the customer's branch
-    if (branch?.contact_phone || branch?.contact_email) {
-      setContactInfo({ phone: branch.contact_phone || '', email: branch.contact_email || '' });
+    // Contact details belong to the customer's branch only: a branch that has
+    // none yet shows none, never another branch's numbers
+    if (branch) {
+      setContactInfo({
+        phone: branch.contact_phone || '',
+        email: branch.contact_email || '',
+        whatsapp: branch.whatsapp_phone || branch.contact_phone || '',
+      });
       return;
     }
     const fetchContactInfo = async () => {
@@ -179,7 +184,8 @@ export default function Navbar() {
         if (data) {
           setContactInfo({
             phone: data.whatsapp_phone || '',
-            email: data.bank_name || ''
+            email: data.bank_name || '',
+            whatsapp: data.whatsapp_phone || ''
           });
         }
       } catch (err) {
@@ -579,15 +585,15 @@ export default function Navbar() {
                     href={`mailto:${contactInfo.email}`}
                     className="flex items-center justify-between p-4 bg-slate-50 hover:bg-blue-50/50 rounded-2xl border border-slate-100 transition duration-150 text-right text-decoration-none block"
                   >
-                    <span className="text-xs text-blue-600 font-bold">إرسال ✉️</span>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
+                    <span className="text-xs text-blue-600 font-bold flex-shrink-0">إرسال ✉️</span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="text-right min-w-0">
                         <span className="text-[10px] text-slate-400 font-bold block">البريد الإلكتروني</span>
-                        <span className="text-sm font-black text-slate-800 mt-0.5 block font-mono">
+                        <span className="text-xs sm:text-sm font-black text-slate-800 mt-0.5 block font-mono break-all" dir="ltr">
                           {contactInfo.email}
                         </span>
                       </div>
-                      <div className="w-9 h-9 rounded-xl bg-blue-100 flex items-center justify-center text-blue-650 text-base">
+                      <div className="w-9 h-9 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 text-base flex-shrink-0">
                         ✉️
                       </div>
                     </div>
@@ -595,9 +601,9 @@ export default function Navbar() {
                 )}
 
                 {/* WhatsApp Chat Option */}
-                {contactInfo.phone && (
+                {contactInfo.whatsapp && (
                   <a 
-                    href={`https://wa.me/${contactInfo.phone.replace(/[^0-9]/g, '')}`}
+                    href={`https://wa.me/${contactInfo.whatsapp.replace(/[^0-9]/g, '').replace(/^0/, '249')}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center justify-between p-4 bg-slate-50 hover:bg-green-50/50 rounded-2xl border border-slate-100 transition duration-150 text-right text-decoration-none block"
@@ -615,10 +621,10 @@ export default function Navbar() {
                   </a>
                 )}
 
-                {!contactInfo.phone && !contactInfo.email && (
+                {!contactInfo.phone && !contactInfo.email && !contactInfo.whatsapp && (
                   <div className="text-center py-6 text-slate-400">
                     <span className="text-3xl block mb-2">📭</span>
-                    <p className="text-xs font-bold">لم تقم الإدارة بإضافة معلومات التواصل بعد</p>
+                    <p className="text-xs font-bold">لم تُضف معلومات التواصل لهذا الفرع بعد</p>
                   </div>
                 )}
               </div>
