@@ -8,7 +8,7 @@ import { toEnglishDigits } from '../utils/digits';
 import { authErrorMessage } from '../utils/authErrors';
 import { formatMoney } from '../utils/money';
 import { imageUploadErrorMessage } from '../utils/orderErrors';
-import { DONGOLA_ID, branchErrorMessage } from '../utils/branches';
+import { DONGOLA_ID, LATE_ORDER_MINUTES, branchErrorMessage, minutesWaiting } from '../utils/branches';
 import { useBranch } from '../context/BranchContext';
 import BranchesPanel from '../components/admin/BranchesPanel';
 import AuditLogPanel from '../components/admin/AuditLogPanel';
@@ -118,6 +118,21 @@ export default function AdminDashboard() {
     if (!adminInfo.loaded || !branchId || branchId === storeBranchId) return;
     if (storeBranches.some(b => b.id === branchId)) chooseStoreBranch(branchId);
   }, [adminInfo.loaded, branchId, storeBranches]); // eslint-disable-line
+
+  // Orders opened or closed by the working hours (or another admin) show at once
+  useEffect(() => {
+    if (!adminInfo.loaded) return;
+    const channel = supabase
+      .channel('admin-branches')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'branches' }, (payload) => {
+        const row = payload.new;
+        if (!row?.id) return;
+        setBranches(prev => prev.map(b => (b.id === row.id ? { ...b, ...row } : b)));
+        if (row.id === branchIdRef.current) setAcceptingOrders(!!row.accepting_orders);
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [adminInfo.loaded]); // eslint-disable-line
 
   const selectBranch = (id) => {
     const next = id || null;
@@ -251,6 +266,17 @@ export default function AdminDashboard() {
   const [branchLng, setBranchLng] = useState(null);
   const [deliveryOfferEnabled, setDeliveryOfferEnabled] = useState(false);
   const [locating, setLocating] = useState(false);
+  // Working hours: orders open and close by themselves at these times
+  const [autoHours, setAutoHours] = useState(false);
+  const [openTime, setOpenTime] = useState('');
+  const [closeTime, setCloseTime] = useState('');
+  const loadedHoursRef = useRef('');
+  // Ticks every 30 s so "late" badges appear without a reload
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
 
   // Mobile Drawer Menu State
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1461,6 +1487,11 @@ export default function AdminDashboard() {
         setBranchLat(data.lat ?? null);
         setBranchLng(data.lng ?? null);
         setDeliveryOfferEnabled(!!data.delivery_offer_enabled);
+        const hhmm = (v) => (v ? String(v).slice(0, 5) : '');
+        setAutoHours(!!data.auto_hours_enabled);
+        setOpenTime(hhmm(data.open_time));
+        setCloseTime(hhmm(data.close_time));
+        loadedHoursRef.current = `${!!data.auto_hours_enabled}|${hhmm(data.open_time)}|${hhmm(data.close_time)}`;
 
         setCampaignActive(!!data.campaign_active);
         setCampaignTitle(data.campaign_title || '');
@@ -1568,9 +1599,20 @@ export default function AdminDashboard() {
 
   const handleSaveAppSettings = async (e) => {
     e.preventDefault();
+    if (autoHours && (!openTime || !closeTime || openTime === closeTime)) {
+      setSettingsError('حدد ساعة الفتح وساعة القفل (ولازم يكونوا مختلفين)');
+      return;
+    }
     setSettingsLoading(true); setSettingsError(''); setSettingsSuccess('');
+    const hoursKey = `${autoHours}|${openTime}|${closeTime}`;
+    const hoursChanged = hoursKey !== loadedHoursRef.current;
     try {
       await updateCurrentBranch({
+        auto_hours_enabled: autoHours,
+        open_time: openTime || null,
+        close_time: closeTime || null,
+        // New hours apply within a minute; unchanged hours keep a manual open/close
+        ...(hoursChanged ? { auto_applied_at: null } : {}),
         whatsapp_phone: whatsappPhone.trim(),
         bank_name: bankName.trim(),
         bank_account: bankAccount.trim(),
@@ -1586,7 +1628,10 @@ export default function AdminDashboard() {
         lat: branchLat,
         lng: branchLng
       });
-      setSettingsSuccess('تم حفظ إعدادات الفرع ومعلومات التواصل بنجاح ✅');
+      loadedHoursRef.current = hoursKey;
+      setSettingsSuccess(hoursChanged && autoHours
+        ? 'تم حفظ إعدادات الفرع ✅ مواعيد العمل بتشتغل خلال دقيقة'
+        : 'تم حفظ إعدادات الفرع ومعلومات التواصل بنجاح ✅');
     } catch (err) { setSettingsError(branchErrorMessage(err, 'خطأ أثناء حفظ الإعدادات')); }
     finally { setSettingsLoading(false); }
   };
@@ -2363,6 +2408,11 @@ export default function AdminDashboard() {
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusStyle}`}>
                             {order.status}
                           </span>
+                          {order.status === 'قيد الانتظار' && minutesWaiting(order.created_at, nowTick) >= LATE_ORDER_MINUTES && (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-600 text-white animate-pulse">
+                              ⏰ متأخر {minutesWaiting(order.created_at, nowTick)} دقيقة
+                            </span>
+                          )}
                           {order.payment_method === 'bank' && (
                             <span className="text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">🏦 تحويل</span>
                           )}
@@ -3153,6 +3203,39 @@ export default function AdminDashboard() {
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-400">اضغط الزرار وإنت جوه الفرع، عشان التطبيق يقترح أقرب فرع للعملاء.</p>
+                      </div>
+
+                      {/* Working hours */}
+                      <div className="space-y-2 bg-indigo-50 p-3 rounded-xl border border-indigo-200">
+                        <label className="flex items-start gap-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={autoHours}
+                            onChange={e => setAutoHours(e.target.checked)}
+                            className="mt-1 w-4 h-4"
+                          />
+                          <span>
+                            <span className="block text-sm font-bold text-indigo-800">⏰ فتح وقفل الطلبات تلقائياً</span>
+                            <span className="block text-xs text-indigo-700">الطلبات بتتفتح وبتتقفل براها في المواعيد دي (بتوقيت السودان). لو فتحت أو قفلت بإيدك، بيفضل كده لحدي الميعاد الجاي.</span>
+                          </span>
+                        </label>
+                        {autoHours && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="block text-xs font-bold text-indigo-800">
+                              ساعة الفتح
+                              <input type="time" value={openTime} onChange={e => setOpenTime(e.target.value)}
+                                className="mt-1 w-full px-2 py-2 border border-indigo-200 rounded-lg bg-white text-sm font-bold" dir="ltr" />
+                            </label>
+                            <label className="block text-xs font-bold text-indigo-800">
+                              ساعة القفل
+                              <input type="time" value={closeTime} onChange={e => setCloseTime(e.target.value)}
+                                className="mt-1 w-full px-2 py-2 border border-indigo-200 rounded-lg bg-white text-sm font-bold" dir="ltr" />
+                            </label>
+                          </div>
+                        )}
+                        {autoHours && openTime && closeTime && closeTime < openTime && (
+                          <p className="text-[11px] text-indigo-600">القفل بعد نص الليل: الطلبات بتفضل مفتوحة من {openTime} لحدي {closeTime} الصباح.</p>
+                        )}
                       </div>
 
                       {/* Delivery offer */}
@@ -4008,7 +4091,11 @@ export default function AdminDashboard() {
                   {order.payment_method === 'bank' && order.transfer_receipt && (
                     <div className="pt-3 border-t border-dashed border-slate-100">
                       <span className="text-slate-400 text-xs font-bold block mb-2">📸 إشعار التحويل المالي المرفق:</span>
-                      <ReceiptPreview value={order.transfer_receipt} />
+                      {order.receipt_deleted_at ? (
+                        <span className="inline-block text-xs font-bold text-slate-500 bg-slate-100 rounded-lg px-3 py-2">🗑️ تم حذف الإيصال (بيتمسح براهو بعد التوصيل أو بعد ٧ أيام)</span>
+                      ) : (
+                        <ReceiptPreview value={order.transfer_receipt} />
+                      )}
                     </div>
                   )}
                 </div>

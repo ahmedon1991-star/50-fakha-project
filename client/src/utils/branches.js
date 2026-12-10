@@ -86,3 +86,27 @@ export function menuCacheKey(kind, branchId) {
   }
   return `cached_${kind}_${id || 'none'}`;
 }
+
+// "07:30:00" or "07:30" -> "7:30 ص" / "19:30" -> "7:30 م"
+export function formatHour(value) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(value || ''));
+  if (!m) return '';
+  const h = Number(m[1]);
+  const suffix = h < 12 ? 'ص' : 'م';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m[2]} ${suffix}`;
+}
+
+// Working hours line for a branch with automatic hours, else ''
+export function branchHoursLine(branch) {
+  if (!branch?.auto_hours_enabled || !branch.open_time || !branch.close_time) return '';
+  return `مواعيد استقبال الطلبات: من ${formatHour(branch.open_time)} إلى ${formatHour(branch.close_time)}`;
+}
+
+// Minutes an order has waited since it was placed
+export function minutesWaiting(createdAt, now = Date.now()) {
+  const t = Date.parse(createdAt);
+  return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 60000)) : 0;
+}
+
+export const LATE_ORDER_MINUTES = 10;

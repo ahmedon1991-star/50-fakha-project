@@ -366,7 +366,7 @@ export default function MemberOrdersPage() {
       ? '🏦 تحويل بنكي (مرفق إشعار التحويل)' 
       : '💵 الدفع عند الاستلام (كاش)';
 
-    const receiptLink = isPrivateReceipt(order.transfer_receipt)
+    const receiptLink = order.receipt_deleted_at ? '' : isPrivateReceipt(order.transfer_receipt)
       ? receiptLinks[order.id]
       : order.transfer_receipt;
     const bankDetailsSection = (order.payment_method === 'bank' && receiptLink)
@@ -463,7 +463,7 @@ export default function MemberOrdersPage() {
       });
 
       // Private receipts need a signed link before they can go in a WhatsApp message
-      const bankOrders = (data || []).filter(o => o.payment_method === 'bank' && isPrivateReceipt(o.transfer_receipt));
+      const bankOrders = (data || []).filter(o => o.payment_method === 'bank' && !o.receipt_deleted_at && isPrivateReceipt(o.transfer_receipt));
       const links = await Promise.all(
         bankOrders.map(o => getReceiptLink(o.transfer_receipt, RECEIPT_LINK_WHATSAPP_SECONDS))
       );
