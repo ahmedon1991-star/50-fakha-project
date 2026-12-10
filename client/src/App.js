@@ -20,6 +20,8 @@ import MemberOrdersPage from './pages/MemberOrdersPage';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsConditions from './pages/TermsConditions';
 import AppDownloadPage from './pages/AppDownloadPage';
+import DeleteAccountPage from './pages/DeleteAccountPage';
+import { IS_STORE_BUILD } from './utils/appRelease';
 import UpdateBanner from './components/UpdateBanner';
 import { supabase } from './supabaseClient';
 
@@ -120,7 +122,7 @@ function ProtectedRoute({ children }) {
 function FirstBranchChoice() {
   const { needsChoice } = useBranch();
   const { pathname } = useLocation();
-  if (!needsChoice || /^\/(admin|privacy|terms|app)/.test(pathname)) return null;
+  if (!needsChoice || /^\/(admin|privacy|terms|app|delete-account)/.test(pathname)) return null;
   return <BranchPicker mode="first" />;
 }
 
@@ -269,7 +271,8 @@ function AppContent() {
           <Route path="/orders" element={<ProtectedRoute><MemberOrdersPage /></ProtectedRoute>} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<TermsConditions />} />
-          <Route path="/app" element={<AppDownloadPage />} />
+          <Route path="/app" element={IS_STORE_BUILD ? <Navigate to="/" replace /> : <AppDownloadPage />} />
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
         </Routes>
       </div>
       {/* Footer — desktop only */}

@@ -1,3 +1,7 @@
+// The Play Store build (workflow android-play.yml) is updated by the store:
+// it never offers the APK from GitHub.
+export const IS_STORE_BUILD = process.env.REACT_APP_STORE_BUILD === '1';
+
 // The Android app is published as GitHub Releases tagged apk-v1.1.<n>.
 // The workflow writes the tag of the build into REACT_APP_APK_VERSION.
 export const APK_DOWNLOAD_URL =
