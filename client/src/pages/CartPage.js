@@ -155,6 +155,8 @@ export default function CartPage() {
     setBankName(branch.bank_name || '');
     setBankAccount(branch.bank_account || '');
     setBankHolderName(branch.bank_holder_name || '');
+    // A branch without a bank account only takes cash
+    if (!branch.bank_account) setPaymentMethod('cash');
   }, [branch]);
 
   // Prices saved in the cart can be old: load today's prices when the cart opens
@@ -884,13 +886,13 @@ export default function CartPage() {
               </div>
               <div className="space-y-2">
                 <h2 className="text-xl sm:text-2xl font-black text-emerald-950">تم قبول وتأكيد طلبك!</h2>
-                {!whatsappSent ? (
+                {!whatsappSent && whatsappPhone ? (
                   <p className="text-rose-700 text-xs sm:text-sm font-extrabold leading-relaxed px-4 bg-rose-50 border border-rose-100 py-3 rounded-2xl">
                     ⚠️ إجراء إجباري: يرجى الضغط على زر الإرسال للواتساب لمشاركة الفاتورة مع المتجر لتأكيد عنوان الشحن وبدء التوصيل.
                   </p>
                 ) : (
                   <p className="text-emerald-800 text-xs sm:text-sm font-extrabold leading-relaxed px-4 bg-emerald-50 border border-emerald-100 py-3 rounded-2xl">
-                    🎉 تم إرسال الإشعار بنجاح! يمكنك الآن إنهاء الطلب والعودة للمتجر.
+                    {whatsappPhone ? '🎉 تم إرسال الإشعار بنجاح! يمكنك الآن إنهاء الطلب والعودة للمتجر.' : '🎉 وصل طلبك للفرع، وتقدر تتابع حالته من «طلباتي».'}
                   </p>
                 )}
               </div>
@@ -971,7 +973,7 @@ export default function CartPage() {
             {/* If accepted, enforce WhatsApp click */}
             {isAccepted && (
               <>
-                {!whatsappSent ? (
+                {!whatsappSent && whatsappPhone ? (
                   <button
                     onClick={() => {
                       shareViaWhatsApp();
@@ -1228,7 +1230,7 @@ export default function CartPage() {
                   {/* Payment Method Selector */}
                   <div className="space-y-2">
                     <label className="block text-[#6B5C4F] text-sm font-semibold">💳 طريقة الدفع</label>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className={`grid ${bankAccount ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
                       <button
                         type="button"
                         onClick={() => setPaymentMethod('cash')}
@@ -1241,7 +1243,7 @@ export default function CartPage() {
                         <span className="text-lg">💵</span>
                         <span>الدفع عند الاستلام</span>
                       </button>
-                      <button
+                      {bankAccount && (<button
                         type="button"
                         onClick={() => setPaymentMethod('bank')}
                         className={`py-3 px-4 rounded-xl font-bold text-sm border-2 transition-all flex flex-col items-center gap-1 ${
@@ -1252,7 +1254,7 @@ export default function CartPage() {
                       >
                         <span className="text-lg">🏦</span>
                         <span>تحويل بنكي</span>
-                      </button>
+                      </button>)}
                     </div>
                   </div>
 
