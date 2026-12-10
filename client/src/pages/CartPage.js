@@ -8,7 +8,7 @@ import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 import { orderErrorMessage } from '../utils/orderErrors';
 import { formatMoney } from '../utils/money';
 import { useBranch } from '../context/BranchContext';
-import { DONGOLA_ID, branchAddressLine, currentPosition } from '../utils/branches';
+import { DONGOLA_ID, branchAddressLine, branchHoursLine, currentPosition } from '../utils/branches';
 
 // While the success screen waits for the store to accept the order, Realtime
 // brings the status at once; this slower check is only a fallback.
@@ -1141,7 +1141,7 @@ export default function CartPage() {
                 <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-xl text-center space-y-2 font-semibold">
                   <span className="text-2xl block">🚫</span>
                   <p className="text-sm">نعتذر منك، استقبال الطلبات مغلق حالياً.</p>
-                  <p className="text-xs text-rose-600">يرجى الانتظار لحين إعادة التفعيل من قِبل الإدارة.</p>
+                  <p className="text-xs text-rose-600">{branchHoursLine(branch) || 'يرجى الانتظار لحين إعادة التفعيل من قِبل الإدارة.'}</p>
                 </div>
               ) : user ? (
                 <form onSubmit={handleCheckout} className="space-y-5">

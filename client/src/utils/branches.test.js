@@ -1,4 +1,5 @@
 import { normalizeBranchCode, isValidBranchCode, branchErrorMessage, branchAddressLine } from './branches';
+import { formatHour, branchHoursLine, minutesWaiting } from './branches';
 
 test('branch codes are 2 to 4 capital English letters', () => {
   expect(normalizeBranchCode('kh-1')).toBe('KH');
@@ -35,4 +36,21 @@ test('nearest branch by location', () => {
   expect(formatKm(0.34)).toBe('300 متر');
   expect(formatKm(3.04)).toBe('3.0 كم');
   expect(formatKm(42.6)).toBe('43 كم');
+});
+
+test('formats working hours in Arabic 12-hour time', () => {
+  expect(formatHour('07:30:00')).toBe('7:30 ص');
+  expect(formatHour('19:05')).toBe('7:05 م');
+  expect(formatHour('00:00')).toBe('12:00 ص');
+  expect(formatHour('12:15')).toBe('12:15 م');
+  expect(formatHour('')).toBe('');
+  expect(branchHoursLine({ auto_hours_enabled: true, open_time: '08:00:00', close_time: '23:00:00' }))
+    .toBe('مواعيد استقبال الطلبات: من 8:00 ص إلى 11:00 م');
+  expect(branchHoursLine({ auto_hours_enabled: false, open_time: '08:00', close_time: '23:00' })).toBe('');
+});
+
+test('counts the minutes an order has waited', () => {
+  const now = Date.parse('2026-12-10T10:00:00Z');
+  expect(minutesWaiting('2026-12-10T09:47:30Z', now)).toBe(12);
+  expect(minutesWaiting('bad', now)).toBe(0);
 });
