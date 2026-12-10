@@ -20,3 +20,19 @@ test('address line skips empty parts', () => {
     .toBe('السودان، الولاية الشمالية، دنقلا');
   expect(branchAddressLine(null)).toBe('');
 });
+
+test('nearest branch by location', () => {
+  const { nearestBranch, formatKm, distanceKm } = require('./branches');
+  const dongola = { id: 'dg', name: 'دنقلا', lat: 19.1781, lng: 30.4749 };
+  const khartoum = { id: 'kh', name: 'الخرطوم', lat: 15.5007, lng: 32.5599 };
+  const noPlace = { id: 'x', name: 'بدون موقع' };
+  const near = nearestBranch([dongola, khartoum, noPlace], 15.6, 32.53);
+  expect(near.branch.id).toBe('kh');
+  expect(near.km).toBeGreaterThan(5);
+  expect(near.km).toBeLessThan(20);
+  expect(nearestBranch([noPlace], 1, 1)).toBeNull();
+  expect(Math.round(distanceKm(19.1781, 30.4749, 15.5007, 32.5599))).toBeGreaterThan(400);
+  expect(formatKm(0.34)).toBe('300 متر');
+  expect(formatKm(3.04)).toBe('3.0 كم');
+  expect(formatKm(42.6)).toBe('43 كم');
+});

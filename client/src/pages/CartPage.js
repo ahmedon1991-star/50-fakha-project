@@ -7,13 +7,21 @@ import { uploadReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '..
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 import { orderErrorMessage } from '../utils/orderErrors';
 import { formatMoney } from '../utils/money';
+import { useBranch } from '../context/BranchContext';
+import { DONGOLA_ID, branchAddressLine, currentPosition } from '../utils/branches';
 
 // While the success screen waits for the store to accept the order, Realtime
 // brings the status at once; this slower check is only a fallback.
 const STATUS_POLL_MS = 15000;
 
 export default function CartPage() {
-  const { cartItems, removeFromCart, updateQuantity, totalAmount, clearCart, refreshPrices } = useCart();
+  const { cartItems, removeFromCart, updateQuantity, totalAmount, clearCart, refreshPrices, syncToBranch } = useCart();
+  const { branch, branchId } = useBranch();
+  // Optional delivery location from the phone's GPS, sent with the order
+  const [deliveryLocation, setDeliveryLocation] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState('');
+  const [cartNote, setCartNote] = useState('');
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -38,6 +46,7 @@ export default function CartPage() {
   // - 3rd order onwards: Full fee
   const deliveryFee = (() => {
     if (!user) return baseDeliveryFee; // Guests get standard base fee
+    if (!branch?.delivery_offer_enabled) return baseDeliveryFee; // the branch has no delivery offer
     if (userOrderCount === null) return baseDeliveryFee;
     if (userOrderCount === 0) return 0;
     if (userOrderCount === 1) return baseDeliveryFee * 0.5;
@@ -136,48 +145,58 @@ export default function CartPage() {
 
   const [campaign, setCampaign] = useState(null);
 
+  // Delivery fee, campaign, bank and WhatsApp come from the customer's branch
   useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        const { data } = await supabase
-          .from('app_settings')
-          .select('*')
-          .eq('id', 1)
-          .maybeSingle();
-        if (data) {
-          setCampaign(data);
-          if (data.delivery_fee !== null && data.delivery_fee !== undefined) {
-            setBaseDeliveryFee(Number(data.delivery_fee));
-          }
-          if (data.accepting_orders !== null && data.accepting_orders !== undefined) {
-            setAcceptingOrders(data.accepting_orders);
-          }
-          setWhatsappPhone(data.whatsapp_phone || '');
-          setBankName(data.bank_name || '');
-          setBankAccount(data.bank_account || '');
-          setBankHolderName(data.bank_holder_name || '');
-        }
-      } catch (err) {
-        console.error('Could not fetch app settings:', err);
-      }
-    };
-    fetchSettings();
-  }, []);
+    if (!branch) return;
+    setCampaign(branch);
+    setBaseDeliveryFee(Number(branch.delivery_fee) || 0);
+    setAcceptingOrders(!!branch.accepting_orders);
+    setWhatsappPhone(branch.whatsapp_phone || '');
+    setBankName(branch.bank_name || '');
+    setBankAccount(branch.bank_account || '');
+    setBankHolderName(branch.bank_holder_name || '');
+  }, [branch]);
 
   // Prices saved in the cart can be old: load today's prices when the cart opens
+  // and moves items from another branch's menu to this branch's
   useEffect(() => {
+    if (!branchId) return;
     const fetchCurrentPrices = async () => {
       try {
         const { data, error } = await supabase
           .from('products')
-          .select('id, name, price, discount_price, sizes');
-        if (!error && data) refreshPrices(data);
+          .select('id, name, price, discount_price, sizes, available, branch_id')
+          .eq('branch_id', branchId);
+        if (error || !data) return;
+        // Items saved before branches existed are Dongola's
+        const fromOtherBranch = cartItems.some(item => (item.branch_id || DONGOLA_ID) !== branchId);
+        if (fromOtherBranch) {
+          const removed = syncToBranch(data);
+          setCartNote(removed.length > 0
+            ? `الأصناف دي ما موجودة في فرع ${branch?.name || ''} واتشالت من السلة: ${removed.join('، ')}`
+            : `السلة اتحدثت بأسعار فرع ${branch?.name || ''}`);
+        } else {
+          refreshPrices(data);
+        }
       } catch (err) {
         console.error('Could not refresh cart prices:', err);
       }
     };
     fetchCurrentPrices();
-  }, []); // eslint-disable-line
+  }, [branchId]); // eslint-disable-line
+
+  const handleSendLocation = async () => {
+    setLocationNote('');
+    setLocating(true);
+    try {
+      const pos = await currentPosition({ maximumAge: 0 });
+      setDeliveryLocation({ lat: Number(pos.lat.toFixed(6)), lng: Number(pos.lng.toFixed(6)), accuracy: pos.accuracy });
+    } catch {
+      setLocationNote('ما قدرنا نحدد موقعك. شغّل الـ GPS واسمح للتطبيق بالموقع، أو اكتب العنوان بس');
+    } finally {
+      setLocating(false);
+    }
+  };
 
   // Fetch the logged-in user's previous orders count to determine delivery tier
   useEffect(() => {
@@ -287,6 +306,11 @@ export default function CartPage() {
       setError('عربة التسوق فارغة');
       return;
     }
+    if (!branchId) {
+      setError('اختار الفرع البتطلب منو أولاً');
+      return;
+    }
+
     if (!acceptingOrders) {
       setError('نعتذر منك، استقبال الطلبات مغلق حالياً من قِبل الإدارة. يرجى المحاولة لاحقاً 🚫');
       return;
@@ -350,7 +374,10 @@ export default function CartPage() {
         total_amount: grandTotal,
         shipping_address: address,
         phone: cleanPhone,
-        status: 'قيد الانتظار'
+        status: 'قيد الانتظار',
+        branch_id: branchId,
+        delivery_lat: deliveryLocation?.lat ?? null,
+        delivery_lng: deliveryLocation?.lng ?? null
       };
 
       // The database recalculates prices and totals (trigger price_new_order)
@@ -402,7 +429,10 @@ export default function CartPage() {
         receiptUrl,
         bankName,
         bankAccount,
-        bankHolderName
+        bankHolderName,
+        branchName: branch?.name || '',
+        branchAddress: branchAddressLine(branch),
+        location: deliveryLocation
       };
       setLastOrderDetails(savedDetails);
 
@@ -438,7 +468,9 @@ export default function CartPage() {
       `🆔 *رقم الطلب:* \`#${details.orderNumber}\`\n` +
       `👤 *اسم العميل:* ${user?.name || 'عميل المتجر'}\n` +
       `📞 *رقم الهاتف:* ${details.phone}\n` +
+      (details.branchName ? `🏪 *الفرع:* فرع ${details.branchName}\n` : '') +
       `📍 *العنوان:* ${details.address}\n` +
+      (details.location ? `📌 *موقع التوصيل:* https://maps.google.com/?q=${details.location.lat},${details.location.lng}\n` : '') +
       `💳 *طريقة الدفع:* ${paymentText}\n` +
       `${divider}\n\n` +
       `🛒 *الأصناف المطلوبة:*\n\n${formattedItems}\n\n` +
@@ -527,6 +559,12 @@ export default function CartPage() {
     ctx.textAlign = 'center';
     ctx.fillText('🧾 فاتورة شراء', width / 2, startY);
     startY += 30;
+    if (details.branchName) {
+      ctx.fillStyle = '#6B5C4F';
+      ctx.font = 'bold 15px Cairo, Arial, sans-serif';
+      ctx.fillText(`فرع ${details.branchName}${details.branchAddress ? ` — ${details.branchAddress}` : ''}`, width / 2, startY, width - 60);
+      startY += 26;
+    }
     
     // 3. Customer Info Box
     const infoBoxY = startY;
@@ -958,6 +996,12 @@ export default function CartPage() {
         <>
           {/* Cart Items List */}
           <div className="lg:col-span-2 space-y-4">
+            {cartNote && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 text-sm font-bold rounded-2xl p-3 flex items-start justify-between gap-2">
+                <span>{cartNote}</span>
+                <button type="button" onClick={() => setCartNote('')} className="text-amber-700">✕</button>
+              </div>
+            )}
             {cartItems.map((item) => (
               <div
                 key={item.cartKey}
@@ -1125,6 +1169,24 @@ export default function CartPage() {
                       rows="2"
                       className="w-full px-4 py-2 bg-white border border-[#F0E1CC] rounded-xl focus:ring-2 focus:ring-[#F3760C] focus:outline-none transition"
                     />
+                    {/* Optional: the phone's location, so the driver finds the place */}
+                    {deliveryLocation ? (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                        <span className="text-xs font-bold text-emerald-800">✅ تم إرفاق موقعك الحالي مع الطلب</span>
+                        <button type="button" onClick={() => setDeliveryLocation(null)} className="text-xs font-bold text-rose-600">إزالة</button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleSendLocation}
+                        disabled={locating}
+                        className="mt-2 w-full bg-[#FBF1E4] hover:bg-[#F0E1CC] border border-[#F0E1CC] text-[#C95A06] font-bold text-sm py-2 rounded-xl transition"
+                      >
+                        {locating ? 'جاري تحديد موقعك...' : '📍 أرسل موقعي الحالي (اختياري)'}
+                      </button>
+                    )}
+                    {locationNote && <p className="mt-1 text-xs font-bold text-rose-600">{locationNote}</p>}
+                    <p className="mt-1 text-[11px] text-[#9C7A5A]">موقعك بيوصل لفرعك بس عشان السايق يلقى المكان.</p>
                   </div>
 
                   {/* Payment Method Selector */}

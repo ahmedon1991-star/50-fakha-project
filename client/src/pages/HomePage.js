@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatMoney } from '../utils/money';
+import { useBranch } from '../context/BranchContext';
+import { DONGOLA_ID, menuCacheKey } from '../utils/branches';
 
 // Emoji fallback map by category name
 const CATEGORY_EMOJI = {
@@ -35,16 +37,17 @@ function getProductEmoji(product) {
 
 export default function HomePage() {
   const { user } = useAuth();
+  const { branch, branchId } = useBranch();
   const [products, setProducts] = useState(() => {
     try {
-      const cached = localStorage.getItem('cached_products');
+      const cached = localStorage.getItem(menuCacheKey('products'));
       return cached ? JSON.parse(cached) : [];
     } catch (e) { return []; }
   });
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [categories, setCategories] = useState(() => {
     try {
-      const cached = localStorage.getItem('cached_categories');
+      const cached = localStorage.getItem(menuCacheKey('categories'));
       return cached ? JSON.parse(cached) : ['الكل'];
     } catch (e) { return ['الكل']; }
   });
@@ -114,13 +117,13 @@ export default function HomePage() {
   useEffect(() => {
     const fetchCampaignSettings = async () => {
       try {
+        // The download link is the same for every branch
         const { data, error } = await supabase
           .from('app_settings')
-          .select('*')
+          .select('apk_download_url')
           .eq('id', 1)
           .maybeSingle();
         if (!error && data) {
-          setCampaign(data);
           setApkUrl(data.apk_download_url || '');
         }
       } catch (err) {
@@ -167,8 +170,16 @@ export default function HomePage() {
     };
 
     fetchCampaignSettings();
-    fetchDrawSettings();
-  }, []);
+    // The draw was Dongola's
+    if (branchId === DONGOLA_ID) fetchDrawSettings();
+    else setDrawSettings(null);
+  }, [branchId]); // eslint-disable-line
+
+  // The campaign, slider and contact details are the branch's
+  useEffect(() => {
+    setCampaign(branch);
+    setSliderImages(Array.isArray(branch?.slider_images) ? branch.slider_images.filter(url => !!url) : []);
+  }, [branch]);
 
   useEffect(() => {
     if (isCampaignActive && campaign?.campaign_start_date) {
@@ -203,20 +214,6 @@ export default function HomePage() {
 
 
 
-  useEffect(() => {
-    const fetchSliderImages = async () => {
-      try {
-        const { data } = await supabase.from('app_settings').select('*').eq('id', 2).maybeSingle();
-        if (data && data.bank_account) {
-          const parsed = JSON.parse(data.bank_account) || [];
-          setSliderImages(parsed.filter(url => !!url));
-        }
-      } catch (err) {
-        console.error('Error fetching slider:', err);
-      }
-    };
-    fetchSliderImages();
-  }, []);
 
   useEffect(() => {
     if (sliderImages.length === 0) {
@@ -280,22 +277,28 @@ export default function HomePage() {
   }, [products, activeCategory, favorites, searchQuery]);
 
   useEffect(() => {
+    if (!branchId) return;
+    // Another branch: show its saved menu at once, then the fresh one
+    try {
+      const cached = localStorage.getItem(menuCacheKey('products', branchId));
+      if (cached) setProducts(JSON.parse(cached));
+    } catch (e) { /* ignore a broken cache */ }
     const fetchData = async () => {
       try {
         const { data: prodData, error: prodErr } = await supabase
-          .from('products').select('*').eq('available', true)
+          .from('products').select('*').eq('available', true).eq('branch_id', branchId)
           .order('created_at', { ascending: false });
         if (prodErr) throw prodErr;
         const freshProducts = prodData || [];
         setProducts(freshProducts);
-        localStorage.setItem('cached_products', JSON.stringify(freshProducts));
+        localStorage.setItem(menuCacheKey('products', branchId), JSON.stringify(freshProducts));
 
         const { data: catData, error: catErr } = await supabase
-          .from('categories').select('name').order('name', { ascending: true });
-        if (!catErr && catData && catData.length > 0) {
+          .from('categories').select('name').eq('branch_id', branchId).order('name', { ascending: true });
+        if (!catErr && catData) {
           const freshCategories = ['الكل', ...catData.map(c => c.name)];
           setCategories(freshCategories);
-          localStorage.setItem('cached_categories', JSON.stringify(freshCategories));
+          localStorage.setItem(menuCacheKey('categories', branchId), JSON.stringify(freshCategories));
         }
         setError('');
       } catch (err) {
@@ -306,7 +309,7 @@ export default function HomePage() {
       }
     };
     fetchData();
-  }, []); // eslint-disable-line
+  }, [branchId]); // eslint-disable-line
 
   const openProductModal = (product) => {
     setSelectedProduct(product);

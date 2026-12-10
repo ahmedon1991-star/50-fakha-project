@@ -3,10 +3,12 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
+import { useBranch } from '../context/BranchContext';
 
 export default function Navbar() {
   const { totalItems } = useCart();
   const { user, logout } = useAuth();
+  const { branch } = useBranch();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -162,6 +164,11 @@ export default function Navbar() {
   }, [statusNotification]);
 
   useEffect(() => {
+    // Contact details belong to the customer's branch
+    if (branch?.contact_phone || branch?.contact_email) {
+      setContactInfo({ phone: branch.contact_phone || '', email: branch.contact_email || '' });
+      return;
+    }
     const fetchContactInfo = async () => {
       try {
         const { data } = await supabase
@@ -180,7 +187,7 @@ export default function Navbar() {
       }
     };
     fetchContactInfo();
-  }, [showContactModal]);
+  }, [showContactModal, branch]);
 
   const handleLogout = () => {
     setDrawerOpen(false);
