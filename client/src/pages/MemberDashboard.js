@@ -5,9 +5,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 import { authErrorMessage } from '../utils/authErrors';
 import { toEnglishDigits } from '../utils/digits';
+import { useBranch } from '../context/BranchContext';
+import { useCart } from '../context/CartContext';
+import BranchPicker from '../components/BranchPicker';
+import { branchAddressLine } from '../utils/branches';
 
 export default function MemberDashboard() {
   const { user, logout } = useAuth();
+  const { branch, branches } = useBranch();
+  const { syncToBranch } = useCart();
+  const [showBranchPicker, setShowBranchPicker] = useState(false);
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -174,6 +181,24 @@ export default function MemberDashboard() {
     }
   };
 
+  // After moving to another branch, keep only the cart items that branch sells
+  const handleBranchChosen = async (newBranch) => {
+    try {
+      const { data } = await supabase
+        .from('products')
+        .select('*')
+        .eq('branch_id', newBranch.id);
+      const removed = syncToBranch(data || []);
+      setSuccessMsg(removed.length
+        ? `بقيت تطلب من فرع ${newBranch.name}. اتشال من السلة لأنو ما متوفر في الفرع: ${removed.join('، ')}`
+        : `بقيت تطلب من فرع ${newBranch.name}`);
+    } catch (err) {
+      console.error('Error syncing cart to branch:', err);
+      setSuccessMsg(`بقيت تطلب من فرع ${newBranch.name}`);
+    }
+    setTimeout(() => setSuccessMsg(''), 7000);
+  };
+
   const handleLogoutClick = () => {
     logout();
     navigate('/login');
@@ -338,6 +363,28 @@ export default function MemberDashboard() {
                   </div>
                 </div>
               </div>
+
+              {/* My branch */}
+              {branch && (
+                <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm text-right flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="text-xs text-slate-400 font-bold block">فرعك</span>
+                    <span className="text-base font-black text-slate-800 block mt-1">🏪 {branch.name}</span>
+                    {branchAddressLine(branch) && (
+                      <span className="text-xs text-slate-500 block mt-1 break-words">📍 {branchAddressLine(branch)}</span>
+                    )}
+                  </div>
+                  {branches.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBranchPicker(true)}
+                      className="flex-shrink-0 text-xs font-bold px-3 py-2 rounded-xl bg-orange-50 text-orange-700 border border-orange-200"
+                    >
+                      تغيير الفرع
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Action Button: Edit My Profile */}
               <button
@@ -567,6 +614,13 @@ export default function MemberDashboard() {
         </div>
       )}
 
+      {showBranchPicker && (
+        <BranchPicker
+          mode="change"
+          onClose={() => setShowBranchPicker(false)}
+          onChosen={handleBranchChosen}
+        />
+      )}
     </div>
   );
 }

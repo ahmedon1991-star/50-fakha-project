@@ -7,6 +7,7 @@ import { supabase } from '../supabaseClient';
 
 const mockUser = { id: 'u1', name: 'أحمد', email: 'a@b.com', phone: '+249912345678', birthdate: '', gender: '' };
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mockUser, logout: jest.fn() }) }));
+jest.mock('../context/CartContext', () => ({ useCart: () => ({ syncToBranch: () => [] }) }));
 
 const mockEq = jest.fn();
 const mockUpdate = jest.fn();

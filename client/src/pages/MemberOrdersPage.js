@@ -6,10 +6,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useOrderNotifications, requestNotificationPermission } from '../hooks/useOrderNotifications';
 import { isPrivateReceipt, getReceiptLink, RECEIPT_LINK_WHATSAPP_SECONDS } from '../utils/receipts';
 import { formatMoney } from '../utils/money';
+import { useBranch } from '../context/BranchContext';
+import { DONGOLA_ID } from '../utils/branches';
 
 export default function MemberOrdersPage() {
   const { user } = useAuth();
   const { addToCart } = useCart();
+  const { branches, branch, branchId } = useBranch();
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -17,7 +20,6 @@ export default function MemberOrdersPage() {
   const [successMsg, setSuccessMsg] = useState('');
   const [ordersSubTab, setOrdersSubTab] = useState('active');
   const [expandedOrders, setExpandedOrders] = useState({});
-  const [whatsappPhone, setWhatsappPhone] = useState('');
   const [productsList, setProductsList] = useState([]);
   const [receiptLinks, setReceiptLinks] = useState({}); // order id -> signed receipt link
   const knownStatusesRef = useRef({}); // order id -> last status seen, to alert only on real changes
@@ -40,26 +42,19 @@ export default function MemberOrdersPage() {
     requestNotificationPermission();
   }, []);
 
+  // The branch an order was placed at (orders from before branches are Dongola's).
+  // A branch that has since stopped is not in the list: fall back to the customer's branch.
+  const branchOf = (order) =>
+    branches.find(b => b.id === (order?.branch_id || DONGOLA_ID)) || branch || null;
+
   useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        const { data } = await supabase
-          .from('app_settings')
-          .select('whatsapp_phone')
-          .eq('id', 1)
-          .maybeSingle();
-        if (data) {
-          setWhatsappPhone(data.whatsapp_phone || '');
-        }
-      } catch (err) {
-        console.error('Error fetching settings:', err);
-      }
-    };
+    if (!branchId) return;
     const fetchProductsList = async () => {
       try {
         const { data } = await supabase
           .from('products')
-          .select('id, name, image, price, discount_price, sizes, available');
+          .select('id, name, image, price, discount_price, sizes, available, branch_id')
+          .eq('branch_id', branchId);
         if (data) {
           setProductsList(data);
         }
@@ -67,9 +62,8 @@ export default function MemberOrdersPage() {
         console.error('Error fetching products images:', err);
       }
     };
-    fetchSettings();
     fetchProductsList();
-  }, []);
+  }, [branchId]);
 
   const getProductImage = (itemName) => {
     const found = productsList.find(p => p.name === itemName);
@@ -134,7 +128,8 @@ export default function MemberOrdersPage() {
     ctx.fillStyle = '#1B130D';
     ctx.font = 'bold 26px Cairo, Arial, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('50 فاكهة 🍹', size - 180, logoY + 30);
+    const invoiceBranch = branchOf(order);
+    ctx.fillText(invoiceBranch?.name ? `50 فاكهة 🍹 — ${invoiceBranch.name}` : '50 فاكهة 🍹', size - 180, logoY + 30);
     
     ctx.fillStyle = '#6B5C4F';
     ctx.font = 'bold 14px Cairo, Arial, sans-serif';
@@ -354,7 +349,12 @@ export default function MemberOrdersPage() {
   };
 
   const sendOrderToWhatsApp = (order) => {
-    if (!whatsappPhone) return;
+    const orderBranch = branchOf(order);
+    const whatsappPhone = orderBranch?.whatsapp_phone || '';
+    if (!whatsappPhone) {
+      alert('رقم واتساب الفرع غير متوفر حالياً.');
+      return;
+    }
 
     const divider = '━━━━━━━━━━━━━━━━━━━━';
     const formattedItems = (order.items || []).map(item => 
@@ -375,6 +375,7 @@ export default function MemberOrdersPage() {
 
     const message = `✨ *فاتورة طلب مؤكدة - 50 فاكهة* ✨\n` +
       `${divider}\n` +
+      (orderBranch?.name ? `🏪 *الفرع:* ${orderBranch.name}\n` : '') +
       `🆔 *رقم الطلب:* \`#${order.order_number}\`\n` +
       `👤 *اسم العميل:* ${order.customer_name || user?.name || 'عميل المتجر'}\n` +
       `📞 *رقم الهاتف:* ${order.customer_phone || order.phone}\n` +
@@ -738,7 +739,7 @@ export default function MemberOrdersPage() {
                             
                             <div className="flex items-center gap-2">
                               <div className="text-right">
-                                <h3 className="font-black text-slate-900 text-xs sm:text-sm">50 فاكهة 🍹</h3>
+                                <h3 className="font-black text-slate-900 text-xs sm:text-sm">50 فاكهة 🍹{branchOf(order)?.name ? ` — ${branchOf(order).name}` : ''}</h3>
                                 <p className="text-[8px] text-slate-400 font-bold mt-0.5">admin@50fakha.com</p>
                               </div>
                               <img src="/logo.png" alt="Logo" className="w-8 h-8 object-cover rounded-lg border border-slate-100" onError={(e) => { e.target.style.display = 'none'; }} />

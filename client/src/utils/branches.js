@@ -35,3 +35,54 @@ export function branchAddressLine(branch) {
     .filter(Boolean)
     .join('، ');
 }
+
+// Straight-line distance in km between two points (haversine)
+export function distanceKm(aLat, aLng, bLat, bLng) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(bLat - aLat);
+  const dLng = rad(bLng - aLng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// The branch closest to a point, among branches with a saved location.
+// Returns { branch, km } or null.
+export function nearestBranch(branches, lat, lng) {
+  let best = null;
+  (branches || []).forEach((b) => {
+    if (b.lat == null || b.lng == null) return;
+    const km = distanceKm(lat, lng, Number(b.lat), Number(b.lng));
+    if (!best || km < best.km) best = { branch: b, km };
+  });
+  return best;
+}
+
+export function formatKm(km) {
+  if (km < 1) return `${Math.max(100, Math.round(km * 10) * 100)} متر`;
+  return `${km < 10 ? km.toFixed(1) : Math.round(km)} كم`;
+}
+
+// The browser or app location, as a promise of { lat, lng }
+export function currentPosition(options = {}) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('unsupported'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
+      reject,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000, ...options }
+    );
+  });
+}
+
+// Saved menu of a branch on this device ("products" or "categories"), so the
+// menu shows at once and offline. Without a branch id: the device's branch.
+export function menuCacheKey(kind, branchId) {
+  let id = branchId;
+  if (id === undefined) {
+    try { id = localStorage.getItem('fakha_branch_id') || ''; } catch { id = ''; }
+  }
+  return `cached_${kind}_${id || 'none'}`;
+}

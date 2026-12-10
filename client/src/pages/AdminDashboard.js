@@ -3802,6 +3802,16 @@ export default function AdminDashboard() {
                     <div className="sm:col-span-2">
                       <span className="text-slate-400 font-bold block">العنوان بالتفصيل</span>
                       <span className="text-slate-800 font-semibold mt-0.5 block leading-relaxed">{order.shipping_address || '-'}</span>
+                      {order.delivery_lat != null && order.delivery_lng != null && (
+                        <a
+                          href={`https://maps.google.com/?q=${order.delivery_lat},${order.delivery_lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block mt-1.5 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 hover:underline"
+                        >
+                          📍 افتح موقع العميل في الخرائط
+                        </a>
+                      )}
                     </div>
                     {order.notes && (
                       <div className="sm:col-span-2 bg-amber-50/50 p-2.5 rounded-lg border border-amber-100 text-amber-800">
@@ -3949,6 +3959,16 @@ export default function AdminDashboard() {
                     <div className="sm:col-span-2">
                       <span className="text-slate-400 font-bold block">العنوان بالتفصيل</span>
                       <span className="text-slate-800 font-semibold mt-0.5 block leading-relaxed">{order.shipping_address || '-'}</span>
+                      {order.delivery_lat != null && order.delivery_lng != null && (
+                        <a
+                          href={`https://maps.google.com/?q=${order.delivery_lat},${order.delivery_lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block mt-1.5 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 hover:underline"
+                        >
+                          📍 افتح موقع العميل في الخرائط
+                        </a>
+                      )}
                     </div>
                     <div>
                       <span className="text-slate-400 font-bold block">تاريخ ووقت الطلب</span>

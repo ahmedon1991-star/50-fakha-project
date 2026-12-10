@@ -41,6 +41,12 @@ export const supabase = (supabaseUrl && supabaseAnonKey)
         storage: customStorage,
         autoRefreshToken: true,
         persistSession: true
+      },
+      // Tells the database this app knows branches: it then shows the menu
+      // of every open branch, and each page picks the customer's branch.
+      // App versions without it see the Dongola menu only.
+      global: {
+        headers: { 'x-fakha-branches': '1' }
       }
     })
   : null;

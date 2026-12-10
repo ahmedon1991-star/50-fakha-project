@@ -1,6 +1,15 @@
 import { Link } from 'react-router-dom';
+import { useBranch } from '../context/BranchContext';
+import { branchAddressLine } from '../utils/branches';
+
+// The customer's branch address; before a branch is chosen, just the country
+function useAddressLine() {
+  const { branch } = useBranch();
+  return branchAddressLine(branch) || 'السودان';
+}
 
 export default function Footer() {
+  const addressLine = useAddressLine();
   return (
     <footer
       style={{
@@ -29,7 +38,7 @@ export default function Footer() {
         {/* Address */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: '#9C7A5A', fontSize: '12px', marginBottom: '20px' }}>
           <span>📍</span>
-          <span>السودان — الولاية الشمالية — دنقلا</span>
+          <span>{addressLine}</span>
         </div>
 
         {/* Divider */}
@@ -69,6 +78,7 @@ export default function Footer() {
 // the fixed bottom bar, so the bar takes less of the screen. The bottom
 // padding keeps them clear of that bar.
 export function MobileFooter() {
+  const addressLine = useAddressLine();
   return (
     <footer
       className="md:hidden"
@@ -84,7 +94,7 @@ export function MobileFooter() {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#9C7A5A', fontWeight: 600 }}>
         <span>📍</span>
-        <span>السودان — الولاية الشمالية — دنقلا</span>
+        <span>{addressLine}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '12px' }}>
         <Link to="/privacy" style={{ color: '#C95A06', fontWeight: 700, textDecoration: 'none', padding: '6px 0' }}>

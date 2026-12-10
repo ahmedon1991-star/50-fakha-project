@@ -29,7 +29,7 @@ const fallbackUser = (sessionUser) => ({
 const fetchProfile = async (sessionUser) => {
   const { data, error } = await supabase
     .from('profiles')
-    .select('name, is_admin, phone')
+    .select('name, is_admin, phone, branch_id')
     .eq('id', sessionUser.id)
     .single();
 
@@ -44,6 +44,7 @@ const fetchProfile = async (sessionUser) => {
     email: sessionUser.email,
     name: data?.name || 'عميلنا',
     isAdmin: data?.is_admin || false,
+    branchId: data?.branch_id || null,
     birthdate: sessionUser.user_metadata?.birthdate || '',
     gender: sessionUser.user_metadata?.gender || ''
   };
@@ -161,7 +162,8 @@ export const AuthProvider = ({ children }) => {
       email,
       password: toEnglishDigits(password),
       options: {
-        data: { name, phone }
+        // The branch chosen on this device becomes the account's branch
+        data: { name, phone, branch_id: localStorage.getItem('fakha_branch_id') || undefined }
       }
     });
     if (signUpError) throw signUpError;

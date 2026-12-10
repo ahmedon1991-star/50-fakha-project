@@ -92,11 +92,37 @@ export const CartProvider = ({ children }) => {
     }));
   };
 
+  // Moves the cart to a branch's menu: items found there (same product by
+  // id, else by name) take that branch's product and price; the others are
+  // removed. Returns the names of the removed items.
+  const syncToBranch = (products) => {
+    const removed = [];
+    const next = cartItems.reduce((kept, item) => {
+      const product = findProduct(products, item.productId, item.name);
+      const price = product ? unitPriceFor(product, item.selectedSize) : null;
+      if (!product || price === null || product.available === false) {
+        removed.push(item.name);
+        return kept;
+      }
+      const pid = String(product.id);
+      const cartKey = item.selectedSize ? `${pid}_${item.selectedSize}` : pid;
+      const same = kept.find(k => k.cartKey === cartKey);
+      if (same) {
+        same.quantity += item.quantity;
+        return kept;
+      }
+      kept.push({ ...item, id: product.id, productId: pid, cartKey, price, branch_id: product.branch_id });
+      return kept;
+    }, []);
+    setCartItems(next);
+    return removed;
+  };
+
   const totalAmount = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ cartItems, addToCart, removeFromCart, updateQuantity, totalAmount, totalItems, clearCart, refreshPrices }}>
+    <CartContext.Provider value={{ cartItems, addToCart, removeFromCart, updateQuantity, totalAmount, totalItems, clearCart, refreshPrices, syncToBranch }}>
       {children}
     </CartContext.Provider>
   );

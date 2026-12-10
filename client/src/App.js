@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { BranchProvider, useBranch } from './context/BranchContext';
+import BranchPicker from './components/BranchPicker';
 import Navbar from './components/Navbar';
 import Footer, { MobileFooter } from './components/Footer';
 import BottomNav from './components/BottomNav';
@@ -111,6 +113,15 @@ function ProtectedRoute({ children }) {
     );
   }
   return user ? children : <Navigate to="/login" />;
+}
+
+// The first time the app opens (and there is more than one branch) the
+// customer chooses a branch, except on the admin and information pages.
+function FirstBranchChoice() {
+  const { needsChoice } = useBranch();
+  const { pathname } = useLocation();
+  if (!needsChoice || /^\/(admin|privacy|terms|app)/.test(pathname)) return null;
+  return <BranchPicker mode="first" />;
 }
 
 function AppContent() {
@@ -245,6 +256,7 @@ function AppContent() {
       <UpdateBanner />
       {/* Navbar — visible on all screens */}
       <Navbar />
+      <FirstBranchChoice />
       <div className="flex-grow flex flex-col">
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -297,11 +309,13 @@ function App() {
 
   return (
     <AuthProvider>
-      <CartProvider>
-        <BrowserRouter>
-          <AppContent />
-        </BrowserRouter>
-      </CartProvider>
+      <BranchProvider>
+        <CartProvider>
+          <BrowserRouter>
+            <AppContent />
+          </BrowserRouter>
+        </CartProvider>
+      </BranchProvider>
     </AuthProvider>
   );
 }

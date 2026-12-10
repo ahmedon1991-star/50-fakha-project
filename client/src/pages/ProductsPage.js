@@ -3,6 +3,8 @@ import { useCart } from '../context/CartContext';
 import { useLocation, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { formatMoney } from '../utils/money';
+import { useBranch } from '../context/BranchContext';
+import { menuCacheKey } from '../utils/branches';
 
 const CATEGORY_EMOJI = {
   'عصائر طازجة': '🍊',
@@ -31,15 +33,16 @@ function getProductEmoji(product) {
 }
 
 export default function ProductsPage() {
+  const { branchId } = useBranch();
   const [products, setProducts] = useState(() => {
     try {
-      const cached = localStorage.getItem('cached_products');
+      const cached = localStorage.getItem(menuCacheKey('products'));
       return cached ? JSON.parse(cached) : [];
     } catch (e) { return []; }
   });
   const [categories, setCategories] = useState(() => {
     try {
-      const cached = localStorage.getItem('cached_categories');
+      const cached = localStorage.getItem(menuCacheKey('categories'));
       const cats = cached ? JSON.parse(cached) : ['الكل'];
       return cats.filter(c => c !== 'الكل');
     } catch (e) { return []; }
@@ -73,21 +76,27 @@ export default function ProductsPage() {
   };
 
   useEffect(() => {
+    if (!branchId) return;
+    // Another branch: show its saved menu at once, then the fresh one
+    try {
+      const cached = localStorage.getItem(menuCacheKey('products', branchId));
+      if (cached) setProducts(JSON.parse(cached));
+    } catch (e) { /* ignore a broken cache */ }
     const fetchData = async () => {
       try {
         const { data: prodData, error: prodErr } = await supabase
-          .from('products').select('*').eq('available', true)
+          .from('products').select('*').eq('available', true).eq('branch_id', branchId)
           .order('created_at', { ascending: false });
         if (prodErr) throw prodErr;
         const fresh = prodData || [];
         setProducts(fresh);
-        localStorage.setItem('cached_products', JSON.stringify(fresh));
+        localStorage.setItem(menuCacheKey('products', branchId), JSON.stringify(fresh));
 
         const { data: catData, error: catErr } = await supabase
-          .from('categories').select('name').order('name', { ascending: true });
-        if (!catErr && catData && catData.length > 0) {
+          .from('categories').select('name').eq('branch_id', branchId).order('name', { ascending: true });
+        if (!catErr && catData) {
           setCategories(catData.map(c => c.name));
-          localStorage.setItem('cached_categories', JSON.stringify(['الكل', ...catData.map(c => c.name)]));
+          localStorage.setItem(menuCacheKey('categories', branchId), JSON.stringify(['الكل', ...catData.map(c => c.name)]));
         }
         setError('');
       } catch (err) {
@@ -98,7 +107,7 @@ export default function ProductsPage() {
       }
     };
     fetchData();
-  }, []); // eslint-disable-line
+  }, [branchId]); // eslint-disable-line
 
   const openModal = (p) => { setSelectedProduct(p); setSelectedSizeIdx(0); };
   const closeModal = () => setSelectedProduct(null);
