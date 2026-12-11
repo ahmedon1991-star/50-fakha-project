@@ -8,7 +8,8 @@ import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 import { orderErrorMessage } from '../utils/orderErrors';
 import { formatMoney } from '../utils/money';
 import { useBranch } from '../context/BranchContext';
-import { DONGOLA_ID, branchAddressLine, branchHoursLine, currentPosition } from '../utils/branches';
+import { DONGOLA_ID, branchAddressLine, branchHoursLine, branchTitle, currentPosition } from '../utils/branches';
+import BranchBar from '../components/BranchBar';
 
 // While the success screen waits for the store to accept the order, Realtime
 // brings the status at once; this slower check is only a fallback.
@@ -175,8 +176,8 @@ export default function CartPage() {
         if (fromOtherBranch) {
           const removed = syncToBranch(data);
           setCartNote(removed.length > 0
-            ? `الأصناف دي ما موجودة في فرع ${branch?.name || ''} واتشالت من السلة: ${removed.join('، ')}`
-            : `السلة اتحدثت بأسعار فرع ${branch?.name || ''}`);
+            ? `الأصناف دي ما موجودة في ${branchTitle(branch?.name)} واتشالت من السلة: ${removed.join('، ')}`
+            : `السلة اتحدثت بأسعار ${branchTitle(branch?.name)}`);
         } else {
           refreshPrices(data);
         }
@@ -502,7 +503,7 @@ export default function CartPage() {
       `🆔 *رقم الطلب:* \`#${details.orderNumber}\`\n` +
       `👤 *اسم العميل:* ${user?.name || 'عميل المتجر'}\n` +
       `📞 *رقم الهاتف:* ${details.phone}\n` +
-      (details.branchName ? `🏪 *الفرع:* فرع ${details.branchName}\n` : '') +
+      (details.branchName ? `🏪 *الفرع:* ${branchTitle(details.branchName)}\n` : '') +
       `📍 *العنوان:* ${details.address}\n` +
       (details.location ? `📌 *موقع التوصيل:* https://maps.google.com/?q=${details.location.lat},${details.location.lng}\n` : '') +
       `💳 *طريقة الدفع:* ${paymentText}\n` +
@@ -597,7 +598,7 @@ export default function CartPage() {
     if (details.branchName) {
       ctx.fillStyle = '#6B5C4F';
       ctx.font = 'bold 15px Cairo, Arial, sans-serif';
-      ctx.fillText(`فرع ${details.branchName}${details.branchAddress ? ` — ${details.branchAddress}` : ''}`, width / 2, startY, width - 60);
+      ctx.fillText(`${branchTitle(details.branchName)}${details.branchAddress ? ` — ${details.branchAddress}` : ''}`, width / 2, startY, width - 60);
       startY += 26;
     }
     
@@ -1183,6 +1184,8 @@ export default function CartPage() {
                 </div>
               ) : user ? (
                 <form onSubmit={handleCheckout} className="space-y-5">
+                  {/* Which branch gets this order (and the transfer) */}
+                  <BranchBar style={{ padding: 0, maxWidth: 'none' }} />
                   <div>
                     <label className="block text-[#6B5C4F] text-sm font-semibold mb-1">رقم الهاتف</label>
                     <input
@@ -1262,7 +1265,7 @@ export default function CartPage() {
                   {paymentMethod === 'bank' && (
                     <div className="p-4 bg-[#FBF1E4] rounded-2xl border border-[#F0E1CC] space-y-3">
                       <div className="text-xs text-[#6B5C4F] space-y-1 text-right">
-                        <p className="font-bold text-[#6B5C4F]">بيانات الحساب للتحويل البنكي:</p>
+                        <p className="font-bold text-[#6B5C4F]">حوّل لحساب {branchTitle(branch?.name)}:</p>
                         <p>🏦 البنك: <span className="font-bold">{bankName || 'غير محدد'}</span></p>
                         <p>💳 رقم الحساب: <span className="font-mono font-bold">{bankAccount || 'غير محدد'}</span></p>
                         <p>👤 اسم صاحب الحساب: <span className="font-bold">{bankHolderName || 'غير محدد'}</span></p>
@@ -1291,7 +1294,7 @@ export default function CartPage() {
                   >
                     {loading 
                       ? (uploadingReceipt ? 'جاري رفع إشعار التحويل...' : 'جاري إرسال الطلب...') 
-                      : 'تأكيد الطلب وشحن 🚚'}
+                      : `تأكيد الطلب من ${branchTitle(branch?.name)} 🚚`}
                   </button>
                 </form>
               ) : (

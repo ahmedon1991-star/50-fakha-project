@@ -1,4 +1,4 @@
-import { normalizeBranchCode, isValidBranchCode, branchErrorMessage, branchAddressLine } from './branches';
+import { branchTitle, normalizeBranchCode, isValidBranchCode, branchErrorMessage, branchAddressLine } from './branches';
 import { formatHour, branchHoursLine, minutesWaiting } from './branches';
 
 test('branch codes are 2 to 4 capital English letters', () => {
@@ -53,4 +53,13 @@ test('counts the minutes an order has waited', () => {
   const now = Date.parse('2026-12-10T10:00:00Z');
   expect(minutesWaiting('2026-12-10T09:47:30Z', now)).toBe(12);
   expect(minutesWaiting('bad', now)).toBe(0);
+});
+
+test('branchTitle adds فرع once', () => {
+  expect(branchTitle('دنقلا')).toBe('فرع دنقلا');
+  expect(branchTitle('فرع الخرطوم شارع 60')).toBe('فرع الخرطوم شارع 60');
+  expect(branchTitle('  فرع  ')).toBe('فرع');
+  expect(branchTitle('فرعون')).toBe('فرع فرعون');
+  expect(branchTitle('')).toBe('الفرع');
+  expect(branchTitle(null)).toBe('الفرع');
 });

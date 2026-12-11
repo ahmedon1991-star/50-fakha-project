@@ -8,7 +8,7 @@ import { toEnglishDigits } from '../utils/digits';
 import { useBranch } from '../context/BranchContext';
 import { useCart } from '../context/CartContext';
 import BranchPicker from '../components/BranchPicker';
-import { branchAddressLine } from '../utils/branches';
+import { branchAddressLine, branchTitle } from '../utils/branches';
 
 export default function MemberDashboard() {
   const { user, logout } = useAuth();
@@ -190,11 +190,11 @@ export default function MemberDashboard() {
         .eq('branch_id', newBranch.id);
       const removed = syncToBranch(data || []);
       setSuccessMsg(removed.length
-        ? `بقيت تطلب من فرع ${newBranch.name}. اتشال من السلة لأنو ما متوفر في الفرع: ${removed.join('، ')}`
-        : `بقيت تطلب من فرع ${newBranch.name}`);
+        ? `بقيت تطلب من ${branchTitle(newBranch.name)}. اتشال من السلة لأنو ما متوفر في الفرع: ${removed.join('، ')}`
+        : `بقيت تطلب من ${branchTitle(newBranch.name)}`);
     } catch (err) {
       console.error('Error syncing cart to branch:', err);
-      setSuccessMsg(`بقيت تطلب من فرع ${newBranch.name}`);
+      setSuccessMsg(`بقيت تطلب من ${branchTitle(newBranch.name)}`);
     }
     setTimeout(() => setSuccessMsg(''), 7000);
   };
