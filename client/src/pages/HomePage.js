@@ -10,6 +10,7 @@ import useBranchOffers from '../hooks/useBranchOffers';
 import { OfferBadge, OfferedPrice } from '../components/OfferPrice';
 import { productOfferBadge, productOfferPercent } from '../utils/offers';
 import OffersStrip from '../components/OffersStrip';
+import BranchBar from '../components/BranchBar';
 
 // Emoji fallback map by category name
 const CATEGORY_EMOJI = {
@@ -510,6 +511,8 @@ export default function HomePage() {
           background-position: center;
         }
       `}</style>
+
+      <BranchBar />
 
       {/* ─── SCROLLING MARQUEE ─── */}
       {isCampaignActive && campaign?.campaign_marquee_text && (

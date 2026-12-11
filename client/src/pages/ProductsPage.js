@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import BranchBar from '../components/BranchBar';
 import { useCart } from '../context/CartContext';
 import { useLocation, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
@@ -355,6 +356,8 @@ export default function ProductsPage() {
           box-shadow: 0 0 0 3px rgba(243,118,12,0.12);
         }
       `}</style>
+
+      <BranchBar />
 
       {/* Page Header */}
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '16px 16px 0' }}>
