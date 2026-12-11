@@ -160,13 +160,13 @@ export const AuthProvider = ({ children }) => {
     throw lastError;
   };
 
-  const register = async (name, email, phone, password) => {
+  const register = async (name, email, phone, password, branchId) => {
     const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
       email,
       password: toEnglishDigits(password),
       options: {
         // The branch chosen on this device becomes the account's branch
-        data: { name, phone, branch_id: localStorage.getItem('fakha_branch_id') || undefined }
+        data: { name, phone, branch_id: branchId || localStorage.getItem('fakha_branch_id') || undefined }
       }
     });
     if (signUpError) throw signUpError;
