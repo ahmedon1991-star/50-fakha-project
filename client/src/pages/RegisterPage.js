@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { supabase } from '../supabaseClient';
 import { normalizePhone, PHONE_EXAMPLE } from '../utils/phone';
 import { authErrorMessage } from '../utils/authErrors';
@@ -54,6 +55,14 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
 
   const { register } = useAuth();
+  // With more than one branch the customer sees and confirms their branch;
+  // it starts on the branch chosen on this device.
+  const { branches, branchId, chooseBranch } = useBranch();
+  const [chosenBranch, setChosenBranch] = useState(branchId);
+  useEffect(() => {
+    if (!chosenBranch && branchId) setChosenBranch(branchId);
+  }, [branchId]); // eslint-disable-line
+  const showBranches = branches.length > 1;
   const navigate = useNavigate();
 
   const handleRegisterSubmit = async (e) => {
@@ -67,6 +76,11 @@ export default function RegisterPage() {
       return;
     }
     setPhone(cleanPhone);
+    const branchForAccount = showBranches ? chosenBranch : (branchId || branches[0]?.id || null);
+    if (showBranches && !branches.some((b) => b.id === branchForAccount)) {
+      setError('اختار الفرع البتطلب منو.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -87,7 +101,9 @@ export default function RegisterPage() {
       }
 
       // 2. Perform Supabase Sign Up
-      await register(name, email, cleanPhone, password);
+      // The store follows the branch chosen here
+      if (branchForAccount && branchForAccount !== branchId) await chooseBranch(branchForAccount);
+      await register(name, email, cleanPhone, password, branchForAccount);
       localStorage.setItem('show_welcome_free_delivery', 'true');
       navigate('/');
     } catch (err) {
@@ -180,6 +196,45 @@ export default function RegisterPage() {
               مثال: {PHONE_EXAMPLE}
             </span>
           </div>
+
+          {showBranches && (
+            <div>
+              <label style={STYLE.label}>🏪 الفرع البتطلب منو</label>
+              <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {branches.map((b) => {
+                  const selected = chosenBranch === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setChosenBranch(b.id)}
+                      style={{
+                        textAlign: 'right', padding: '10px 14px', borderRadius: '14px', cursor: 'pointer',
+                        border: selected ? '2px solid #F3760C' : '1.5px solid #F0E1CC',
+                        background: selected ? '#FDE9D3' : '#FFFBF5',
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                      }}
+                    >
+                      <span>
+                        <span style={{ display: 'block', fontWeight: 800, fontSize: '14px', color: '#1B130D' }}>{b.name}</span>
+                        {(b.city || b.address) && (
+                          <span style={{ display: 'block', fontSize: '12px', color: '#6B5C4F' }}>
+                            {[b.city, b.address].filter(Boolean).join('، ')}
+                          </span>
+                        )}
+                      </span>
+                      <span style={{ fontSize: '18px', color: selected ? '#F3760C' : '#D6C3A8' }}>{selected ? '●' : '○'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span style={{ fontSize: '11px', color: '#9C7A5A', display: 'block', marginTop: '4px', textAlign: 'right' }}>
+                تقدر تغيّرو بعدين من «ملفي الشخصي».
+              </span>
+            </div>
+          )}
 
           <div>
             <label style={STYLE.label}>كلمة المرور</label>
