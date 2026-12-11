@@ -110,3 +110,11 @@ export function minutesWaiting(createdAt, now = Date.now()) {
 }
 
 export const LATE_ORDER_MINUTES = 10;
+
+// "فرع دنقلا" for a branch named "دنقلا", without doubling the word for a
+// branch whose name already starts with it ("فرع الخرطوم شارع 60").
+export const branchTitle = (name) => {
+  const n = String(name || '').trim();
+  if (!n) return 'الفرع';
+  return /^فرع(\s|$)/.test(n) ? n : `فرع ${n}`;
+};
