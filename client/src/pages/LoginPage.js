@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ForgotPasswordModal from '../components/ForgotPasswordModal';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
@@ -49,6 +50,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [showForgot, setShowForgot] = useState(false);
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -143,6 +145,14 @@ export default function LoginPage() {
               style={{ ...STYLE.input, direction: 'ltr', textAlign: 'left' }}
               className="fakha-input"
             />
+            <button
+              id="forgot-password"
+              type="button"
+              onClick={() => setShowForgot(true)}
+              style={{ background: 'none', border: 'none', padding: '8px 0 0', color: '#C95A06', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
+            >
+              نسيت كلمة المرور؟
+            </button>
           </div>
 
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: '#6B5C4F', userSelect: 'none' }}>
@@ -186,6 +196,7 @@ export default function LoginPage() {
 
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
+      {showForgot && <ForgotPasswordModal initialEmail={email} onClose={() => setShowForgot(false)} />}
     </div>
   );
 }
