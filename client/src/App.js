@@ -23,6 +23,7 @@ import AppDownloadPage from './pages/AppDownloadPage';
 import DeleteAccountPage from './pages/DeleteAccountPage';
 import { IS_STORE_BUILD } from './utils/appRelease';
 import UpdateBanner from './components/UpdateBanner';
+import ForcePasswordChange from './components/ForcePasswordChange';
 import { supabase } from './supabaseClient';
 
 function ConfigErrorPage() {
@@ -241,6 +242,7 @@ function AppContent() {
     return (
       <div className="min-h-screen flex flex-col" style={{ background: '#EFE3CF' }}>
         {!IS_STORE_BUILD && <UpdateBanner />}
+      <ForcePasswordChange />
         <div className="flex-grow flex flex-col">
           <Routes>
             <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
@@ -256,6 +258,7 @@ function AppContent() {
     <div className="min-h-screen flex flex-col" style={{ background: '#EFE3CF' }}>
       {/* New Android app version available — app only */}
       {!IS_STORE_BUILD && <UpdateBanner />}
+      <ForcePasswordChange />
       {/* Navbar — visible on all screens */}
       <Navbar />
       <FirstBranchChoice />

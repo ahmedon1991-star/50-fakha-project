@@ -7,3 +7,13 @@ project_id = "50-fakha-project"
 # order, so it trusts nothing the caller sends.
 [functions.notify-admin]
 verify_jwt = false
+
+# branch-jobs is run by the database's scheduled jobs (pg_cron + pg_net). It
+# takes only a task name; the database decides what is due.
+[functions.branch-jobs]
+verify_jwt = false
+
+# forgot-password is called from the login page by people who can't sign in.
+# It answers the same for unknown emails and limits requests per email and IP.
+[functions.forgot-password]
+verify_jwt = false

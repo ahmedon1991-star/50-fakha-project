@@ -22,7 +22,8 @@ const fallbackUser = (sessionUser) => ({
   name: sessionUser.user_metadata?.name || 'عميلنا',
   isAdmin: false,
   birthdate: sessionUser.user_metadata?.birthdate || '',
-  gender: sessionUser.user_metadata?.gender || ''
+  gender: sessionUser.user_metadata?.gender || '',
+  mustChangePassword: !!sessionUser.user_metadata?.must_change_password
 });
 
 // Reads the user's profile. Returns null if it can't be read (no network, for example).
@@ -46,7 +47,9 @@ const fetchProfile = async (sessionUser) => {
     isAdmin: data?.is_admin || false,
     branchId: data?.branch_id || null,
     birthdate: sessionUser.user_metadata?.birthdate || '',
-    gender: sessionUser.user_metadata?.gender || ''
+    gender: sessionUser.user_metadata?.gender || '',
+    // Signed in with a temporary password from "forgot password"
+    mustChangePassword: !!sessionUser.user_metadata?.must_change_password
   };
 };
 
